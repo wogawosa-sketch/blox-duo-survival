@@ -768,7 +768,7 @@
       <div class="day-row">
         <span id="hud-day">DAY 1</span>
         <span id="hud-phase" class="phase-badge phase-day">☀️ ひる</span>
-        <span id="hud-timer">0:45</span>
+        <span id="hud-timer">1:45</span>
       </div>
       <div class="core-hp-wrap">
         <span>💎コア</span>
@@ -1133,7 +1133,7 @@
   // =========================================================
   const GRID_SIZE = 2; // 2 world units per block
   const MAP_HALF = 28; // -28..28 playable area
-  const DAY_DURATION = 45; // seconds
+  const DAY_DURATION = 105; // seconds
 
   const BUILD_DEFS = [
     { id: 'wood_wall',  name: '木の壁',   icon: '🪵', wood: 3, stone: 0, gold: 0, hp: 110, solid: true,    color: '#c97b36', stud: '#de9552', height: 2.2,  desc: '素早く囲える基本の壁。重ねて20段まで積める！' },
@@ -3411,7 +3411,7 @@
       phaseEl.textContent = '☀️ ひる';
       phaseEl.className = 'phase-badge phase-day';
       const sec = Math.max(0, Math.ceil(state.phaseTimer));
-      timerEl.textContent = `0:${sec < 10 ? '0' : ''}${sec}`;
+      timerEl.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
       skipBtn.style.display = state.netRole === 'guest' ? 'none' : 'inline-flex';
     } else {
       phaseEl.textContent = state.isBloodMoon ? '🩸 ブラッドムーン' : '🌙 よる';
