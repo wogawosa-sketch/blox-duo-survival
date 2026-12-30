@@ -869,6 +869,7 @@
         <input id="room-invite" type="text" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:min(100%,325px); margin:6px auto; display:block; text-align:center;">
         </div>
         <button id="btn-copy-invite" class="rbx-btn btn-blue" type="button" hidden>招待リンクをコピー</button>
+        <input id="family-link" type="url" readonly aria-label="家族用リンク" hidden style="display:block; width:min(100%,325px); margin:6px auto; user-select:all; -webkit-user-select:all;">
         <button id="btn-approve-guest" class="rbx-btn btn-green" type="button" hidden>✅ この人と遊ぶ</button>
         <button id="btn-decline-guest" class="rbx-btn btn-slate" type="button" hidden>ことわる</button>
         <button id="btn-cancel-room" class="rbx-btn btn-slate" type="button" hidden>キャンセル</button>
@@ -3845,7 +3846,7 @@
   // =========================================================
   const lobby = Object.fromEntries(
     ['online-status', 'room-invite', 'input-room-code', 'btn-host-room', 'btn-join-room',
-      'btn-family-room', 'btn-family-join', 'one-time-room',
+      'btn-family-room', 'btn-family-join', 'one-time-room', 'family-link',
       'btn-copy-invite', 'btn-approve-guest', 'btn-decline-guest', 'btn-cancel-room']
       .map(id => [id, document.getElementById(id)])
   );
@@ -3899,6 +3900,8 @@
       clearTimeout(this.timeout);
       this.key = this.pin = '';
       this.family = false;
+      lobby['family-link'].value = '';
+      lobby['family-link'].hidden = true;
       this.syncAccum = 0;
       state.netRole = 'none';
       state.netConnected = false;
@@ -4030,7 +4033,12 @@
     async copyInvite() {
       if (!this.key) return;
       const url = new URL(location.href);
+      url.search = '';
       url.hash = (this.family ? 'family=' : 'room=') + this.key;
+      if (this.family) {
+        lobby['family-link'].value = url.href;
+        lobby['family-link'].hidden = false;
+      }
       const message = this.family
         ? '家族用リンクをコピーしました。遊ぶ相手にだけ渡して、ブックマークしてもらってね。'
         : '招待リンクをコピーしました。合言葉は ' + this.pin + ' です。';
@@ -4038,7 +4046,9 @@
         await navigator.clipboard.writeText(url.href);
         if (!this.waiting) this.setStatus(message);
       } catch (_) {
-        window.prompt(this.family ? '家族用リンクをコピーしてね。' : '招待リンクをコピーしてね。合言葉は ' + this.pin + ' です。', url.href);
+        if (this.family) {
+          if (!this.waiting) this.setStatus('表示された家族用リンクをコピーしてね。');
+        } else window.prompt('招待リンクをコピーしてね。合言葉は ' + this.pin + ' です。', url.href);
       }
     },
 
