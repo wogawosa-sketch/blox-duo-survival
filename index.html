@@ -1,0 +1,4329 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>BLOX DUO SURVIVAL - 二人で作るロブロックス風ゾンビ防衛</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  [hidden] { display: none !important; }
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@600;800;900&family=M+PLUS+Rounded+1c:wght@700;900&display=swap');
+
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #1a2436;
+    font-family: 'M PLUS Rounded 1c', 'Inter', system-ui, sans-serif;
+    color: #fff;
+  }
+
+  #game-container {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+  }
+
+  canvas#three-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    outline: none;
+    touch-action: none;
+  }
+
+  /* Virtual drag joystick indicator */
+  #vjoy-ring {
+    position: absolute;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    border: 3px solid rgba(255, 255, 255, 0.55);
+    background: rgba(43, 156, 255, 0.18);
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+    z-index: 14;
+    display: none;
+  }
+  #vjoy-knob {
+    position: absolute;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.85);
+    box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .quick-action-row {
+    display: flex;
+    gap: 5px;
+    margin-top: 6px;
+  }
+  .quick-action-row .rbx-btn {
+    flex: 1;
+    padding: 5px 4px;
+    font-size: 11px;
+    border-radius: 8px;
+  }
+
+  /* Roblox-style chunky UI */
+  .rbx-panel {
+    background: rgba(20, 26, 38, 0.86);
+    border: 3px solid rgba(255, 255, 255, 0.22);
+    border-radius: 14px;
+    box-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), inset 0 2px 0 rgba(255,255,255,0.12);
+    backdrop-filter: blur(6px);
+  }
+
+  .rbx-btn {
+    cursor: pointer;
+    border: none;
+    border-radius: 12px;
+    font-family: inherit;
+    font-weight: 900;
+    color: #fff;
+    transition: transform 0.08s ease, filter 0.12s ease;
+    box-shadow: 0 4px 0 rgba(0,0,0,0.38);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+  .rbx-btn:hover { filter: brightness(1.08); }
+  .rbx-btn:active { transform: translateY(3px); box-shadow: 0 1px 0 rgba(0,0,0,0.38); }
+
+  .btn-green { background: linear-gradient(180deg, #00d67d 0%, #00a85f 100%); border: 2px solid #72ffbe; }
+  .btn-blue  { background: linear-gradient(180deg, #2b9cff 0%, #146de0 100%); border: 2px solid #8ad0ff; }
+  .btn-red   { background: linear-gradient(180deg, #ff5468 0%, #d9263e 100%); border: 2px solid #ff9aa6; }
+  .btn-amber { background: linear-gradient(180deg, #ffb929 0%, #e08600 100%); border: 2px solid #ffe08a; color: #241600; }
+  .btn-slate { background: linear-gradient(180deg, #4b5a75 0%, #313c52 100%); border: 2px solid #7f91b0; }
+
+  /* Top HUD */
+  #hud-top {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #hud-top > * { pointer-events: auto; }
+
+  .resource-bar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px;
+    font-size: 14px;
+    font-weight: 900;
+  }
+  .res-item {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .res-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 4px;
+    border: 2px solid rgba(255,255,255,0.5);
+    display: inline-block;
+  }
+
+  .day-banner {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 6px 18px;
+    min-width: 190px;
+  }
+  .day-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 16px;
+    font-weight: 900;
+    letter-spacing: 0.03em;
+  }
+  .phase-badge {
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 900;
+  }
+  .phase-day { background: #ffca28; color: #3a2400; }
+  .phase-night { background: #8c4dff; color: #fff; }
+
+  .core-hp-wrap {
+    width: 100%;
+    margin-top: 5px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 800;
+    color: #b9e6ff;
+  }
+  .bar-track {
+    flex: 1;
+    height: 10px;
+    background: rgba(0,0,0,0.55);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1.5px solid rgba(255,255,255,0.25);
+  }
+  .bar-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 999px;
+    transition: width 0.2s ease;
+  }
+  #core-hp-fill { background: linear-gradient(90deg, #00e5ff, #3b82f6); }
+
+  .top-actions {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .icon-btn {
+    padding: 7px 11px;
+    font-size: 13px;
+  }
+
+  /* Toast Banner */
+  #toast-area {
+    position: absolute;
+    top: 84px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 15;
+    pointer-events: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+  }
+  .toast-msg {
+    background: rgba(15, 23, 42, 0.92);
+    border: 2.5px solid #ffd43b;
+    color: #fff;
+    padding: 7px 18px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 900;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+    animation: popIn 0.22s ease;
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: scale(0.85) translateY(-8px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+
+  /* Partner mini status chip + quick command strip */
+  #partner-wrap {
+    position: absolute;
+    top: 56px;
+    left: 10px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  #partner-chip {
+    padding: 5px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    font-weight: 900;
+    max-width: 215px;
+  }
+  .partner-cmds {
+    display: flex;
+    gap: 4px;
+  }
+  .cmd-btn {
+    background: rgba(20, 26, 38, 0.85);
+    border: 2px solid rgba(255,255,255,0.22);
+    border-radius: 9px;
+    color: #e2e8f0;
+    font-family: inherit;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 4px 7px;
+    cursor: pointer;
+    transition: all 0.1s;
+  }
+  .cmd-btn.active {
+    background: rgba(0, 214, 125, 0.35);
+    border-color: #72ffbe;
+    color: #fff;
+  }
+  .chat-bubble {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    background: #ffffff;
+    color: #0f172a;
+    border: 2.5px solid #1e293b;
+    border-radius: 12px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 900;
+    white-space: nowrap;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.35);
+    pointer-events: none;
+  }
+  .phase-blood { background: #dc2626; color: #fff; animation: pulseBlood 0.9s infinite alternate; }
+  @keyframes pulseBlood {
+    from { box-shadow: 0 0 4px #ef4444; }
+    to { box-shadow: 0 0 14px #ff2e4c; }
+  }
+  .p-swatch {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    border: 2px solid #fff;
+    flex-shrink: 0;
+  }
+
+  /* Quick side buttons (Skip Day & Shop) */
+  #side-quick {
+    position: absolute;
+    top: 58px;
+    right: 10px;
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-end;
+  }
+  #btn-skip-day, #btn-shop {
+    padding: 6px 11px;
+    font-size: 11.5px;
+  }
+
+  /* Bottom HUD (Single-player Roblox-style hotbar + thumb buttons) */
+  #hud-bottom {
+    position: absolute;
+    bottom: 10px;
+    left: 10px;
+    right: 10px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    gap: 10px;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #hud-bottom > * { pointer-events: auto; }
+
+  /* Left drag hint */
+  #drag-hint {
+    font-size: 11px;
+    font-weight: 800;
+    color: rgba(255,255,255,0.72);
+    background: rgba(15, 23, 42, 0.55);
+    border: 1.5px solid rgba(255,255,255,0.18);
+    border-radius: 10px;
+    padding: 6px 10px;
+    pointer-events: none;
+    line-height: 1.35;
+  }
+
+  /* Center-bottom Hotbar (Self 1P) */
+  .hotbar-wrap {
+    padding: 6px 8px;
+    width: min(460px, 66vw);
+    margin: 0 auto;
+  }
+  .self-status-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 5px;
+    font-size: 11px;
+    font-weight: 900;
+  }
+  .item-desc-bar {
+    font-size: 10.5px;
+    font-weight: 800;
+    color: #fef08a;
+    background: rgba(0, 0, 0, 0.36);
+    border-radius: 7px;
+    padding: 3px 8px;
+    margin-bottom: 5px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    text-align: center;
+  }
+  .build-slots {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+  .build-slots::-webkit-scrollbar { display: none; }
+  .build-slots .slot-btn {
+    flex: 1 0 46px;
+    min-width: 46px;
+  }
+  .shop-tabs {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    margin: 10px 0 4px;
+  }
+  .shop-tab-btn {
+    padding: 6px 14px;
+    font-size: 12.5px;
+    border-radius: 999px;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: 900;
+    border: 2px solid rgba(255,255,255,0.22);
+    background: rgba(255,255,255,0.08);
+    color: #cbd5e1;
+  }
+  .shop-tab-btn.active {
+    background: #2b9cff;
+    border-color: #93c5fd;
+    color: #fff;
+  }
+  .color-row {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin: 8px 0 6px;
+  }
+  .color-dot {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 3px solid rgba(255,255,255,0.4);
+    cursor: pointer;
+  }
+  .color-dot.active {
+    border-color: #fde047;
+    transform: scale(1.14);
+  }
+  .slot-btn {
+    background: rgba(255,255,255,0.09);
+    border: 2px solid rgba(255,255,255,0.2);
+    border-radius: 9px;
+    padding: 4px 2px;
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    font-family: inherit;
+    transition: all 0.1s;
+    position: relative;
+  }
+  .slot-btn.active {
+    background: rgba(43, 156, 255, 0.4);
+    border-color: #ffe066;
+    transform: translateY(-2px);
+    box-shadow: 0 3px 0 rgba(0,0,0,0.4);
+  }
+  .slot-icon { font-size: 17px; line-height: 1.1; }
+  .slot-name { font-size: 9px; font-weight: 800; margin-top: 1px; white-space: nowrap; }
+  .slot-cost { font-size: 8.5px; color: #ffd43b; font-weight: 800; }
+  .kbd {
+    background: rgba(255,255,255,0.16);
+    border: 1px solid rgba(255,255,255,0.3);
+    border-radius: 4px;
+    padding: 0 4px;
+    font-weight: 900;
+    color: #fff;
+    font-size: 9.5px;
+  }
+
+  /* Right-bottom Roblox-style round thumb action cluster */
+  #action-cluster {
+    display: grid;
+    grid-template-columns: repeat(2, 58px);
+    grid-template-rows: repeat(2, 58px);
+    gap: 8px;
+    align-items: center;
+    justify-items: center;
+    touch-action: none;
+  }
+  .round-act-btn {
+    width: 58px;
+    height: 58px;
+    border-radius: 50%;
+    flex-direction: column;
+    gap: 1px;
+    font-size: 19px;
+    line-height: 1;
+    padding: 0;
+    touch-action: none;
+  }
+  .gain-pop {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    font-size: 15px;
+    font-weight: 900;
+    color: #ffe066;
+    text-shadow: 0 2px 0 #000, 0 0 8px rgba(0,0,0,0.7);
+    pointer-events: none;
+    white-space: nowrap;
+    animation: floatUp 0.85s ease-out forwards;
+  }
+  @keyframes floatUp {
+    0% { opacity: 1; transform: translate(-50%, -60%) scale(0.9); }
+    30% { opacity: 1; transform: translate(-50%, -130%) scale(1.12); }
+    100% { opacity: 0; transform: translate(-50%, -210%) scale(1); }
+  }
+  .round-act-btn span {
+    font-size: 9.5px;
+    font-weight: 900;
+  }
+  #btn-p1-brk { grid-column: 1; grid-row: 1; width: 52px; height: 52px; }
+  #btn-p1-jmp { grid-column: 2; grid-row: 1; width: 52px; height: 52px; }
+  #btn-p1-bld { grid-column: 1; grid-row: 2; }
+  #btn-p1-atk { grid-column: 2; grid-row: 2; width: 64px; height: 64px; }
+
+  /* Modals (Title / Shop / Game Over) */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(10, 16, 28, 0.72);
+    backdrop-filter: blur(5px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 30;
+    padding: 16px;
+  }
+  .overlay.hidden { display: none; }
+
+  .modal-box {
+    max-width: 560px;
+    width: 100%;
+    padding: 24px 22px;
+    text-align: center;
+  }
+  .game-logo {
+    font-size: clamp(26px, 5vw, 40px);
+    font-weight: 900;
+    letter-spacing: 0.04em;
+    line-height: 1.1;
+    color: #fff;
+    text-shadow: 0 4px 0 #146de0, 0 8px 20px rgba(0,0,0,0.6);
+    margin: 0 0 6px;
+  }
+  .game-sub {
+    font-size: 14px;
+    color: #cbd5e1;
+    margin: 0 0 18px;
+    font-weight: 700;
+  }
+
+  .mode-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  #online-panel {
+    background: rgba(0, 0, 0, 0.36);
+    border: 2px solid rgba(56, 189, 248, 0.5);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 14px;
+    display: none;
+  }
+  #online-panel.visible { display: block; }
+  .room-code-big {
+    font-size: 32px;
+    font-weight: 900;
+    letter-spacing: 0.18em;
+    color: #fde047;
+    margin: 6px 0;
+  }
+  .room-input {
+    width: 130px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 2px solid rgba(255,255,255,0.35);
+    background: rgba(15, 23, 42, 0.9);
+    color: #fff;
+    font-size: 18px;
+    font-weight: 900;
+    text-align: center;
+    letter-spacing: 0.15em;
+    font-family: inherit;
+  }
+  .mode-card {
+    background: rgba(255,255,255,0.07);
+    border: 3px solid rgba(255,255,255,0.2);
+    border-radius: 14px;
+    padding: 12px 10px;
+    cursor: pointer;
+    text-align: left;
+    color: #fff;
+    font-family: inherit;
+    transition: all 0.12s;
+  }
+  .mode-card.selected {
+    background: rgba(0, 214, 125, 0.2);
+    border-color: #00e68a;
+    box-shadow: 0 0 0 3px rgba(0, 230, 138, 0.25);
+  }
+  .mode-title { font-size: 15px; font-weight: 900; margin-bottom: 4px; }
+  .mode-desc { font-size: 11.5px; color: #cbd5e1; line-height: 1.35; }
+
+  .controls-summary {
+    background: rgba(0,0,0,0.32);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 18px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    text-align: left;
+    font-size: 11.5px;
+    line-height: 1.5;
+  }
+
+  .shop-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 14px 0 18px;
+    text-align: left;
+  }
+  .shop-item {
+    background: rgba(255,255,255,0.08);
+    border: 2px solid rgba(255,255,255,0.18);
+    border-radius: 12px;
+    padding: 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .shop-title { font-size: 13px; font-weight: 900; }
+  .shop-desc { font-size: 11px; color: #cbd5e1; }
+
+  /* Floating 3D labels */
+  #labels-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 5;
+  }
+  .float-label {
+    position: absolute;
+    transform: translate(-50%, -100%);
+    background: rgba(15, 23, 42, 0.78);
+    border: 2px solid rgba(255,255,255,0.35);
+    border-radius: 8px;
+    padding: 2px 7px;
+    font-size: 11px;
+    font-weight: 900;
+    white-space: nowrap;
+    text-shadow: 0 1px 2px #000;
+  }
+
+  @media (max-width: 780px) {
+    #drag-hint { display: none; }
+    .resource-bar { padding: 5px 9px; font-size: 12px; gap: 7px; }
+    .day-banner { min-width: 135px; padding: 5px 9px; }
+    .day-row { font-size: 13px; }
+    .hotbar-wrap { width: calc(100vw - 150px); margin: 0; padding: 6px 6px; }
+    .slot-name { display: none; }
+    .mode-grid, .controls-summary, .shop-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div id="game-container">
+  <canvas id="three-canvas" tabindex="0"></canvas>
+  <div id="vjoy-ring"><div id="vjoy-knob"></div></div>
+  <div id="labels-layer"></div>
+
+  <!-- Top HUD -->
+  <div id="hud-top">
+    <div class="rbx-panel resource-bar">
+      <div class="res-item" title="木材"><span class="res-dot" style="background:#c97b36"></span>木 <span id="res-wood">20</span></div>
+      <div class="res-item" title="石材"><span class="res-dot" style="background:#9aa5b1"></span>石 <span id="res-stone">12</span></div>
+      <div class="res-item" title="コイン"><span class="res-dot" style="background:#ffd43b"></span><span id="res-gold">10</span></div>
+      <div class="res-item" title="撃破数">💀 <span id="res-kills">0</span></div>
+    </div>
+
+    <div class="rbx-panel day-banner">
+      <div class="day-row">
+        <span id="hud-day">DAY 1</span>
+        <span id="hud-phase" class="phase-badge phase-day">☀️ ひる</span>
+        <span id="hud-timer">0:45</span>
+      </div>
+      <div class="core-hp-wrap">
+        <span>💎コア</span>
+        <div class="bar-track"><div id="core-hp-fill" class="bar-fill"></div></div>
+        <span id="core-hp-text">500/500</span>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <button id="btn-shop" class="rbx-btn btn-amber icon-btn" title="ショップ・着せ替え">🛒 ショップ</button>
+      <button id="btn-pause" class="rbx-btn btn-slate icon-btn" title="メニュー・設定">⚙️</button>
+    </div>
+  </div>
+
+  <!-- Toast notifications -->
+  <div id="toast-area"></div>
+
+  <!-- Single tappable Partner mini chip (tap to cycle partner order!) -->
+  <div id="partner-wrap">
+    <button id="partner-chip" class="rbx-panel" type="button" style="cursor:pointer; color:#fff; text-align:left;" title="タップで相棒の動きを切り替え">
+      <span class="p-swatch" style="background:#ff5468"></span>
+      <div style="flex:1; min-width:86px;">
+        <div style="display:flex; justify-content:space-between; gap:6px; margin-bottom:2px;">
+          <span id="p2-name-label">相棒</span>
+          <span id="p2-status" style="color:#72ffbe; font-size:10px;">おまかせ</span>
+        </div>
+        <div class="bar-track" style="height:6px;"><div id="p2-hp-fill" class="bar-fill" style="background:linear-gradient(90deg,#f97316,#fb7185)"></div></div>
+      </div>
+    </button>
+  </div>
+
+  <!-- Bottom HUD (Ultra-clean kid-friendly Roblox layout) -->
+  <div id="hud-bottom">
+    <div class="rbx-panel hotbar-wrap" style="margin-left:0;">
+      <div class="self-status-row">
+        <span class="p-swatch" style="background:#2b9cff"></span>
+        <span>HP <span id="p1-status" style="color:#fde047;"></span></span>
+        <div class="bar-track" style="height:9px;"><div id="p1-hp-fill" class="bar-fill" style="background:linear-gradient(90deg,#22c55e,#4ade80)"></div></div>
+        <span id="p1-hp-text">100/100</span>
+        <span id="p1-weapon" style="color:#93c5fd;">⚔️Lv1</span>
+      </div>
+      <div class="item-desc-bar" id="item-desc-bar">🪵 木の壁：素早く囲える基本の壁</div>
+      <div class="build-slots" id="p1-slots"></div>
+    </div>
+
+    <div id="action-cluster">
+      <button class="rbx-btn btn-amber round-act-btn" id="btn-p1-brk" type="button">🔨<span>こわす</span></button>
+      <button class="rbx-btn btn-blue round-act-btn" id="btn-p1-jmp" type="button">⬆️<span>とぶ</span></button>
+      <button class="rbx-btn btn-green round-act-btn" id="btn-p1-bld" type="button">🧱<span>おく</span></button>
+      <button class="rbx-btn btn-red round-act-btn" id="btn-p1-atk" type="button">⚔️<span>こうげき</span></button>
+    </div>
+  </div>
+
+  <!-- Title Overlay -->
+  <div id="overlay-title" class="overlay">
+    <div class="rbx-panel modal-box">
+      <h1 class="game-logo">BLOX DUO SURVIVAL</h1>
+      <p class="game-sub">二人でブロック要塞を作って、毎日攻めてくるゾンビ＆モンスターを生き残れ！</p>
+
+      <div class="mode-grid">
+        <button class="mode-card selected" id="mode-ai">
+          <div class="mode-title">🤖 1人＋相棒AI</div>
+          <div class="mode-desc">今すぐ遊べる！AI相棒と一緒に建築＆防衛。</div>
+        </button>
+        <button class="mode-card" id="mode-online">
+          <div class="mode-title">🌐 オンライン2人</div>
+          <div class="mode-desc">招待と4桁の合言葉で、2人だけの部屋に入ろう。</div>
+        </button>
+        <button class="mode-card" id="mode-2p">
+          <div class="mode-title">⌨️ PC1台で2人</div>
+          <div class="mode-desc">1台のキーボードで2人同時操作（WASD / 矢印）。</div>
+        </button>
+      </div>
+
+      <div id="online-panel">
+        <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; align-items:center;">
+          <button id="btn-host-room" class="rbx-btn btn-blue" type="button" style="padding:9px 14px; font-size:13px;">🏠 へやを作る (1P)</button>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input id="input-room-code" class="room-input" type="tel" maxlength="4" placeholder="1234" inputmode="numeric">
+            <button id="btn-join-room" class="rbx-btn btn-green" type="button" style="padding:9px 14px; font-size:13px;">🚪 参加 (2P)</button>
+          </div>
+        </div>
+        <label for="room-invite">招待キー</label>
+        <input id="room-invite" type="text" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:min(100%,325px); margin:6px auto; display:block; text-align:center;">
+        <button id="btn-copy-invite" class="rbx-btn btn-blue" type="button" hidden>招待リンクをコピー</button>
+        <button id="btn-approve-guest" class="rbx-btn btn-green" type="button" hidden>✅ この人と遊ぶ</button>
+        <button id="btn-decline-guest" class="rbx-btn btn-slate" type="button" hidden>ことわる</button>
+        <button id="btn-cancel-room" class="rbx-btn btn-slate" type="button" hidden>キャンセル</button>
+        <div id="online-status" role="status" style="margin-top:8px; font-size:12px; color:#93c5fd; font-weight:800;">
+          1Pが部屋を作り、2Pに招待リンクと合言葉を渡してね。
+        </div>
+      </div>
+
+      <div class="controls-summary" style="grid-template-columns:1fr;">
+        <div>
+          <strong style="color:#60a5fa;">📱 スマホ・タブレット</strong>：画面の<strong>左側ドラッグ</strong>で移動、<strong>右側ドラッグ</strong>で視点回転！右上の🎥ボタンで視点切替。<br>
+          <strong style="color:#72ffbe;">💻 パソコン</strong>：<span class="kbd">WASD</span>移動 ／ <span class="kbd">F</span>攻撃・採掘 ／ <span class="kbd">E</span>建築・修理 ／ <span class="kbd">Q</span>ジャンプ ／ <span class="kbd">1-9</span>ブロック切替
+        </div>
+      </div>
+
+      <button id="btn-start-game" class="rbx-btn btn-green" style="width:100%; padding:14px; font-size:20px;">
+        ▶ PLAY START!
+      </button>
+    </div>
+  </div>
+
+  <!-- Shop Modal -->
+  <div id="overlay-shop" class="overlay hidden">
+    <div class="rbx-panel modal-box">
+      <h2 style="margin:0 0 4px; font-size:22px; font-weight:900;">🛒 ブロックショップ</h2>
+      <p style="margin:0; font-size:12px; color:#cbd5e1;">コインで装備強化やロブロックス風アバター着せ替え！</p>
+      <div class="shop-tabs">
+        <button class="shop-tab-btn active" id="tab-upgrade" type="button">⚡ パワーアップ</button>
+        <button class="shop-tab-btn" id="tab-avatar" type="button">🧢 アバター着せ替え</button>
+      </div>
+      <div id="avatar-color-area" style="display:none;">
+        <div style="font-size:11px; color:#cbd5e1; margin-top:4px; font-weight:800;">🎨 服のカラー（無料チェンジ）</div>
+        <div class="color-row" id="color-row"></div>
+      </div>
+      <div class="shop-grid" id="shop-list"></div>
+      <button id="btn-close-shop" class="rbx-btn btn-slate" style="padding:10px 26px; font-size:14px;">とじる (Esc)</button>
+    </div>
+  </div>
+
+  <!-- Pause & Settings Menu Modal -->
+  <div id="overlay-pause" class="overlay hidden">
+    <div class="rbx-panel modal-box" style="max-width:400px;">
+      <h2 style="margin:0 0 10px; font-size:22px;">⚙️ メニュー</h2>
+      <div style="display:flex; flex-direction:column; gap:8px;">
+        <button id="btn-resume" class="rbx-btn btn-green" style="padding:12px; font-size:16px;">▶ ゲームにもどる</button>
+        <button id="btn-cam-mode" class="rbx-btn btn-blue" style="padding:10px; font-size:14px;">🎥 視点：見下ろし</button>
+        <button id="btn-skip-day" class="rbx-btn btn-amber" style="padding:10px; font-size:14px;">🌙 すぐ夜にする</button>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <button id="btn-mute" class="rbx-btn btn-slate" style="padding:10px; font-size:13px;">🔊 おと ON</button>
+          <button id="btn-switch-ai-pause" class="rbx-btn btn-slate" style="padding:10px; font-size:13px;">🤖 相棒モード</button>
+        </div>
+        <button id="btn-leave-room" class="rbx-btn btn-slate" type="button" hidden>🏠 へやを出る</button>
+        <button id="btn-restart-pause" class="rbx-btn btn-red" style="padding:10px; font-size:13px;">🔄 Day 1からやりなおす</button>
+      </div>
+      <div style="margin-top:12px; background:rgba(0,0,0,0.3); border-radius:10px; padding:8px; font-size:11px; color:#cbd5e1; text-align:left; line-height:1.45;">
+        <strong>あそびかた：</strong>画面の左側ドラッグで移動、右側ドラッグで視点回転。左上の「相棒」をタップすると動きを変えられるよ！
+      </div>
+    </div>
+  </div>
+
+  <!-- Game Over Modal -->
+  <div id="overlay-gameover" class="overlay hidden">
+    <div class="rbx-panel modal-box" style="max-width:440px;">
+      <h2 style="margin:0 0 6px; font-size:30px; color:#ff5468;">💀 GAME OVER</h2>
+      <p id="gameover-reason" style="margin:0 0 14px; font-size:14px; color:#fde047; font-weight:800;"></p>
+      <div style="background:rgba(0,0,0,0.35); border-radius:12px; padding:12px; margin-bottom:18px; display:flex; justify-content:space-around;">
+        <div><div style="font-size:11px;color:#94a3b8;">到達日数</div><div id="go-days" style="font-size:24px;font-weight:900;">DAY 1</div></div>
+        <div><div style="font-size:11px;color:#94a3b8;">倒したモンスター</div><div id="go-kills" style="font-size:24px;font-weight:900;">0</div></div>
+        <div><div style="font-size:11px;color:#94a3b8;">建築したブロック</div><div id="go-built" style="font-size:24px;font-weight:900;">0</div></div>
+      </div>
+      <p id="guest-retry-note" hidden>1Pがもういちど始めると、いっしょに再開するよ。</p>
+      <button id="btn-gameover-leave" class="rbx-btn btn-slate" type="button" hidden>🏠 へやを出る</button>
+      <button id="btn-retry" class="rbx-btn btn-green" style="width:100%; padding:13px; font-size:18px;">🔄 もういちど挑戦する！</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  // =========================================================
+  // 1. AUDIO SYNTH (Web Audio API - Roblox-inspired SFX)
+  // =========================================================
+  const Sound = {
+    ctx: null,
+    muted: false,
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (AudioCtx) this.ctx = new AudioCtx();
+      }
+      if (this.ctx && this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+    },
+    tone(freq, dur, type = 'square', vol = 0.12, slideTo = null) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+      gain.gain.setValueAtTime(vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + dur);
+    },
+    jump() { this.tone(240, 0.14, 'sine', 0.14, 560); },
+    build() {
+      this.tone(440, 0.06, 'triangle', 0.16, 620);
+      setTimeout(() => this.tone(660, 0.08, 'square', 0.1, 880), 45);
+    },
+    chop() { this.tone(180, 0.08, 'sawtooth', 0.12, 95); },
+    swing() { this.tone(360, 0.09, 'triangle', 0.1, 140); },
+    hit() { this.tone(150, 0.08, 'square', 0.14, 70); },
+    oof() {
+      // Comical Roblox-style collapse tone
+      this.tone(260, 0.16, 'sawtooth', 0.14, 110);
+      setTimeout(() => this.tone(130, 0.14, 'triangle', 0.12, 65), 80);
+    },
+    laser() { this.tone(920, 0.09, 'sawtooth', 0.07, 260); },
+    nightAlert() {
+      this.tone(330, 0.25, 'sawtooth', 0.12, 220);
+      setTimeout(() => this.tone(220, 0.35, 'sawtooth', 0.12, 165), 260);
+    },
+    dayClear() {
+      [523, 659, 784, 1046].forEach((f, i) => {
+        setTimeout(() => this.tone(f, 0.16, 'triangle', 0.14), i * 95);
+      });
+    },
+    buy() {
+      this.tone(587, 0.09, 'sine', 0.14);
+      setTimeout(() => this.tone(880, 0.14, 'sine', 0.14), 80);
+    },
+    pickup() {
+      this.tone(740, 0.06, 'sine', 0.12, 980);
+      setTimeout(() => this.tone(1180, 0.08, 'triangle', 0.1), 45);
+    },
+    spring() {
+      this.tone(220, 0.24, 'sine', 0.16, 880);
+      setTimeout(() => this.tone(520, 0.16, 'triangle', 0.12, 1100), 60);
+    },
+    shoot() {
+      this.tone(680, 0.08, 'triangle', 0.1, 240);
+    },
+    boom() {
+      this.tone(120, 0.32, 'sawtooth', 0.2, 32);
+      setTimeout(() => this.tone(80, 0.26, 'square', 0.16, 28), 50);
+    },
+    freeze() {
+      this.tone(1100, 0.12, 'sine', 0.09, 1560);
+    }
+  };
+
+  // =========================================================
+  // 2. PROCEDURAL ROBLOX STUD & BLOCK TEXTURES
+  // =========================================================
+  function makeStudTexture(baseHex, studHex, gridCount = 2) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = baseHex;
+    ctx.fillRect(0, 0, 128, 128);
+
+    // subtle bevel border
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(2, 2, 124, 124);
+
+    const step = 128 / gridCount;
+    for (let x = 0; x < gridCount; x++) {
+      for (let y = 0; y < gridCount; y++) {
+        const cx = x * step + step / 2;
+        const cy = y * step + step / 2;
+        const r = step * 0.27;
+        // shadow
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.beginPath(); ctx.arc(cx + 2, cy + 3, r, 0, Math.PI * 2); ctx.fill();
+        // stud top
+        ctx.fillStyle = studHex;
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        // highlight
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.beginPath(); ctx.arc(cx - r * 0.25, cy - r * 0.25, r * 0.35, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    return tex;
+  }
+
+  function makeFaceTexture(bgHex, type = 'happy') {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, 128, 128);
+
+    if (type === 'happy') {
+      // Classic Roblox smile
+      ctx.fillStyle = '#111827';
+      ctx.beginPath(); ctx.ellipse(42, 52, 7, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(86, 52, 7, 11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.arc(40, 48, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(84, 48, 2.5, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 7;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(64, 68, 22, 0.18 * Math.PI, 0.82 * Math.PI);
+      ctx.stroke();
+    } else if (type === 'cool') {
+      // Cool visor / smile
+      ctx.fillStyle = '#111827';
+      ctx.fillRect(22, 40, 36, 18);
+      ctx.fillRect(70, 40, 36, 18);
+      ctx.fillRect(58, 45, 12, 6);
+      ctx.fillStyle = '#60a5fa';
+      ctx.fillRect(26, 44, 14, 5);
+      ctx.fillRect(74, 44, 14, 5);
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.arc(64, 72, 18, 0.15 * Math.PI, 0.78 * Math.PI);
+      ctx.stroke();
+    } else if (type === 'zombie') {
+      ctx.fillStyle = '#1b2e1b';
+      ctx.fillRect(30, 42, 22, 18);
+      ctx.fillRect(76, 42, 22, 18);
+      ctx.fillStyle = '#ff3b30';
+      ctx.fillRect(38, 48, 8, 8);
+      ctx.fillRect(84, 48, 8, 8);
+      ctx.fillStyle = '#1b2e1b';
+      ctx.fillRect(36, 78, 56, 16);
+      ctx.fillStyle = '#d9f99d';
+      ctx.fillRect(44, 78, 10, 7);
+      ctx.fillRect(72, 78, 10, 7);
+    } else if (type === 'boss') {
+      ctx.fillStyle = '#ffe600';
+      ctx.beginPath(); ctx.moveTo(24, 42); ctx.lineTo(54, 54); ctx.lineTo(28, 60); ctx.closePath(); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(104, 42); ctx.lineTo(74, 54); ctx.lineTo(100, 60); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#111';
+      ctx.fillRect(32, 78, 64, 20);
+      ctx.fillStyle = '#fff';
+      for (let i = 0; i < 4; i++) ctx.fillRect(38 + i * 15, 78, 8, 9);
+    }
+    return new THREE.CanvasTexture(c);
+  }
+
+  // =========================================================
+  // 3. GAME CONSTANTS & DEFINITIONS
+  // =========================================================
+  const GRID_SIZE = 2; // 2 world units per block
+  const MAP_HALF = 28; // -28..28 playable area
+  const DAY_DURATION = 45; // seconds
+
+  const BUILD_DEFS = [
+    { id: 'wood_wall',  name: '木の壁',   icon: '🪵', wood: 3, stone: 0, gold: 0, hp: 110, solid: true,    color: '#c97b36', stud: '#de9552', height: 2.2,  desc: '素早く囲える基本の壁。重ねて20段まで積める！' },
+    { id: 'stone_wall', name: '石の要塞', icon: '🧱', wood: 0, stone: 4, gold: 0, hp: 280, solid: true,    color: '#8c99a8', stud: '#aab6c4', height: 2.6,  desc: '超頑丈なレンガの壁。ボスの攻撃も耐えやすい！' },
+    { id: 'floor',      name: '床・屋根', icon: '🟦', wood: 2, stone: 0, gold: 0, hp: 130, solid: 'floor', color: '#d99b52', stud: '#f2ba77', height: 0.45, desc: '空中に2階の床・橋・屋根を張れる！下もくぐれる。' },
+    { id: 'pad',        name: 'ジャンプ台', icon: '🌀', wood: 0, stone: 2, gold: 3, hp: 140, solid: false,  color: '#06b6d4', stud: '#67e8f9', height: 0.45, desc: '乗ると約6段分ビヨーンと大ジャンプできるバネ台！' },
+    { id: 'gate',       name: '味方ドア', icon: '🚪', wood: 2, stone: 2, gold: 0, hp: 165, solid: 'enemy', color: '#38bdf8', stud: '#7dd3fc', height: 2.2,  desc: '自分と相棒だけ通り抜けできる便利なバリア扉！' },
+    { id: 'turret',     name: 'タレット', icon: '🔫', wood: 3, stone: 4, gold: 5, hp: 130, solid: true,    color: '#3b82f6', stud: '#60a5fa', height: 2.4,  desc: '地上＆空飛ぶ敵を自動ロックオンしてレーザー迎撃！' },
+    { id: 'spike',      name: 'トゲ罠',   icon: '🔺', wood: 0, stone: 2, gold: 2, hp: 150, solid: false,   color: '#ef4444', stud: '#f87171', height: 0.45, desc: '踏んだ敵にずっとダメージ＋足止めするトゲ床！' },
+    { id: 'mine',       name: 'じらい罠', icon: '💣', wood: 0, stone: 2, gold: 3, hp: 90,  solid: false,   color: '#1e293b', stud: '#ef4444', height: 0.45, desc: '敵が踏むとドカーンと大爆発！周囲の敵をまとめて吹っ飛ばす！' },
+    { id: 'ice',        name: 'こおり罠', icon: '❄️', wood: 1, stone: 2, gold: 2, hp: 150, solid: false,   color: '#38bdf8', stud: '#bae6fd', height: 0.3,  desc: '踏んだ敵を凍らせて超スロー＆ジャンプ禁止にする氷床！' }
+  ];
+
+  const AVATAR_ACCESSORIES = [
+    { id: 'crown',   name: '👑 ゴールデン王冠', desc: 'ピカピカ輝く王様のクラウンを頭に装着！', cost: 10 },
+    { id: 'tophat',  name: '🎩 シルクハット',   desc: 'おしゃれなロブロックス風トップハット！', cost: 8 },
+    { id: 'cat',     name: '🐱 ネコミミ',       desc: 'かわいい三角ブロックのネコミミ！', cost: 8 },
+    { id: 'horns',   name: '😈 デビルホーン',   desc: 'かっこいい赤いツノを頭に装着！', cost: 12 },
+    { id: 'jetpack', name: '🚀 ジェットパック', desc: '背中にブースター装着！ジャンプ力も少しUP！', cost: 16 }
+  ];
+
+  const AVATAR_COLORS = [
+    { name: 'ブルー',     torso: '#2563eb', leg: '#1e3a8a' },
+    { name: 'エメラルド', torso: '#10b981', leg: '#065f46' },
+    { name: 'ゴールド',   torso: '#f59e0b', leg: '#92400e' },
+    { name: 'パープル',   torso: '#9333ea', leg: '#581c87' },
+    { name: 'ニンジャ黒', torso: '#1e293b', leg: '#0f172a' },
+    { name: 'ピンク',     torso: '#ec4899', leg: '#9d174d' }
+  ];
+
+  // =========================================================
+  // 4. THREE.JS SCENE SETUP
+  // =========================================================
+  const canvas = document.getElementById('three-canvas');
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  } catch (_) {
+    const start = document.getElementById('btn-start-game');
+    start.textContent = '3Dを表示できません。通信を確認してChrome・Edge・Safariで開き直してね。';
+    start.disabled = true;
+    for (const id of ['mode-ai', 'mode-online', 'mode-2p']) document.getElementById(id).disabled = true;
+    return;
+  }
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+  const scene = new THREE.Scene();
+  const daySky = new THREE.Color('#66b8ff');
+  const duskSky = new THREE.Color('#ff8c52');
+  const nightSky = new THREE.Color('#131933');
+  const bloodSky = new THREE.Color('#5c0d1c');
+  scene.background = daySky.clone();
+  scene.fog = new THREE.Fog(daySky.clone(), 42, 92);
+
+  const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.5, 160);
+  camera.position.set(0, 22, 24);
+
+  // Lights
+  const hemiLight = new THREE.HemisphereLight('#ffffff', '#4a7c59', 0.72);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight('#fff8e6', 0.95);
+  dirLight.position.set(22, 38, 18);
+  dirLight.castShadow = true;
+  dirLight.shadow.mapSize.width = 1024;
+  dirLight.shadow.mapSize.height = 1024;
+  dirLight.shadow.camera.near = 5;
+  dirLight.shadow.camera.far = 95;
+  const d = 34;
+  dirLight.shadow.camera.left = -d;
+  dirLight.shadow.camera.right = d;
+  dirLight.shadow.camera.top = d;
+  dirLight.shadow.camera.bottom = -d;
+  scene.add(dirLight);
+
+  // Core beacon glow light
+  const coreLight = new THREE.PointLight('#00e5ff', 1.4, 20);
+  coreLight.position.set(0, 4, 0);
+  scene.add(coreLight);
+
+  // Baseplate Ground (Roblox Classic Studded Green Baseplate)
+  const grassTex = makeStudTexture('#4da843', '#61c256', 2);
+  grassTex.repeat.set(MAP_HALF, MAP_HALF);
+  const groundMat = new THREE.MeshLambertMaterial({ map: grassTex });
+  const ground = new THREE.Mesh(new THREE.BoxGeometry(MAP_HALF * 2 + 8, 2, MAP_HALF * 2 + 8), groundMat);
+  ground.position.y = -1;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // Center safe concrete pad around Core
+  const padTex = makeStudTexture('#cbd5e1', '#e2e8f0', 2);
+  padTex.repeat.set(4, 4);
+  const centerPad = new THREE.Mesh(
+    new THREE.BoxGeometry(8, 0.14, 8),
+    new THREE.MeshLambertMaterial({ map: padTex })
+  );
+  centerPad.position.y = 0.07;
+  centerPad.receiveShadow = true;
+  scene.add(centerPad);
+
+  // Sky kept clear (no clouds)
+
+  // Border fence posts (visual boundary)
+  const borderMat = new THREE.MeshLambertMaterial({ map: makeStudTexture('#475569', '#64748b', 1) });
+  for (let s = -MAP_HALF; s <= MAP_HALF; s += 4) {
+    [[-MAP_HALF - 0.8, s], [MAP_HALF + 0.8, s], [s, -MAP_HALF - 0.8], [s, MAP_HALF + 0.8]].forEach(([bx, bz]) => {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.4, 1.1), borderMat);
+      post.position.set(bx, 0.7, bz);
+      post.castShadow = true;
+      scene.add(post);
+    });
+  }
+
+  // Core Crystal Beacon at (0, 0)
+  const coreGroup = new THREE.Group();
+  const coreBase = new THREE.Mesh(
+    new THREE.BoxGeometry(2.6, 1.2, 2.6),
+    new THREE.MeshLambertMaterial({ map: makeStudTexture('#334155', '#475569', 2) })
+  );
+  coreBase.position.y = 0.6;
+  coreBase.castShadow = true;
+  coreBase.receiveShadow = true;
+  const coreCrystal = new THREE.Mesh(
+    new THREE.OctahedronGeometry(1.25, 0),
+    new THREE.MeshPhongMaterial({ color: '#00e5ff', emissive: '#0284c7', emissiveIntensity: 0.7, shininess: 100 })
+  );
+  coreCrystal.position.y = 2.7;
+  coreCrystal.castShadow = true;
+  coreGroup.add(coreBase, coreCrystal);
+  scene.add(coreGroup);
+
+  // Prebuild block textures
+  const blockTextures = {};
+  BUILD_DEFS.forEach(def => {
+    blockTextures[def.id] = makeStudTexture(def.color, def.stud, 2);
+  });
+
+  // =========================================================
+  // 5. ROBLOX R6 AVATAR BUILDER
+  // =========================================================
+  function createRobloxCharacter({ headColor, torsoColor, legColor, faceType, scale = 1, isZombie = false }) {
+    const root = new THREE.Group();
+    const body = new THREE.Group();
+    root.add(body);
+
+    const headMat = new THREE.MeshLambertMaterial({ color: headColor });
+    const faceMat = new THREE.MeshLambertMaterial({ map: makeFaceTexture(headColor, faceType) });
+    const headMats = [headMat, headMat, headMat, headMat, faceMat, headMat];
+
+    const torsoMat = new THREE.MeshLambertMaterial({ map: makeStudTexture(torsoColor, torsoColor, 2) });
+    const armMat = new THREE.MeshLambertMaterial({ color: headColor });
+    const legMat = new THREE.MeshLambertMaterial({ color: legColor });
+
+    // Torso
+    const torso = new THREE.Mesh(new THREE.BoxGeometry(1.0, 1.1, 0.55), torsoMat);
+    torso.position.y = 1.55;
+    torso.castShadow = true;
+    body.add(torso);
+
+    // Head
+    const head = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.76, 0.76), headMats);
+    head.position.y = 2.52;
+    head.castShadow = true;
+    body.add(head);
+
+    // Left Arm (pivot at shoulder)
+    const leftArmPivot = new THREE.Group();
+    leftArmPivot.position.set(-0.72, 2.02, 0);
+    const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.05, 0.45), armMat);
+    leftArm.position.y = -0.45;
+    leftArm.castShadow = true;
+    leftArmPivot.add(leftArm);
+    body.add(leftArmPivot);
+
+    // Right Arm (pivot at shoulder)
+    const rightArmPivot = new THREE.Group();
+    rightArmPivot.position.set(0.72, 2.02, 0);
+    const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.42, 1.05, 0.45), armMat);
+    rightArm.position.y = -0.45;
+    rightArm.castShadow = true;
+    rightArmPivot.add(rightArm);
+    body.add(rightArmPivot);
+
+    // Weapon in right hand for players
+    let weaponMesh = null;
+    if (!isZombie) {
+      const swordGroup = new THREE.Group();
+      const handle = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.36, 0.14), new THREE.MeshLambertMaterial({ color: '#78350f' }));
+      const guard = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.18), new THREE.MeshLambertMaterial({ color: '#fbbf24' }));
+      guard.position.y = 0.2;
+      const blade = new THREE.Mesh(new THREE.BoxGeometry(0.18, 1.15, 0.08), new THREE.MeshPhongMaterial({ color: '#e2e8f0', shininess: 90 }));
+      blade.position.y = 0.82;
+      swordGroup.add(handle, guard, blade);
+      swordGroup.position.set(0, -0.85, 0.35);
+      swordGroup.rotation.x = Math.PI / 2.2;
+      rightArmPivot.add(swordGroup);
+      weaponMesh = blade;
+    } else {
+      // Classic Roblox Zombie arms raised forward
+      leftArmPivot.rotation.x = -Math.PI / 2.2;
+      rightArmPivot.rotation.x = -Math.PI / 2.2;
+    }
+
+    // Left Leg
+    const leftLegPivot = new THREE.Group();
+    leftLegPivot.position.set(-0.26, 1.0, 0);
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.0, 0.5), legMat);
+    leftLeg.position.y = -0.5;
+    leftLeg.castShadow = true;
+    leftLegPivot.add(leftLeg);
+    body.add(leftLegPivot);
+
+    // Right Leg
+    const rightLegPivot = new THREE.Group();
+    rightLegPivot.position.set(0.26, 1.0, 0);
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.46, 1.0, 0.5), legMat);
+    rightLeg.position.y = -0.5;
+    rightLeg.castShadow = true;
+    rightLegPivot.add(rightLeg);
+    body.add(rightLegPivot);
+
+    root.scale.setScalar(scale);
+
+    const hatSlot = new THREE.Group();
+    hatSlot.position.y = 2.92;
+    body.add(hatSlot);
+
+    const backSlot = new THREE.Group();
+    backSlot.position.set(0, 1.55, -0.36);
+    body.add(backSlot);
+
+    return {
+      root, body, head, torso, leftLeg, rightLeg,
+      leftArmPivot, rightArmPivot, leftLegPivot, rightLegPivot,
+      weaponMesh, hatSlot, backSlot
+    };
+  }
+
+  // =========================================================
+  // 6. GAME STATE
+  // =========================================================
+  const state = {
+    started: false,
+    paused: false,
+    gameOver: false,
+    aiPartner: true,
+    day: 1,
+    phase: 'day', // 'day' | 'night'
+    phaseTimer: DAY_DURATION,
+    wood: 20,
+    stone: 12,
+    gold: 10,
+    kills: 0,
+    builtCount: 0,
+    coreHp: 500,
+    coreMaxHp: 500,
+    weaponLv: 1,
+    bowLv: 1,
+    speedLv: 1,
+    turretLv: 1,
+    aiOrder: 'auto', // 'auto' | 'gather' | 'defend' | 'follow'
+    isBloodMoon: false,
+    shopTab: 'upgrade', // 'upgrade' | 'avatar'
+    ownedAcc: [],
+    equippedHat: null,
+    equippedJetpack: false,
+    avatarColorIdx: 0,
+    netRole: 'none', // 'none' | 'host' | 'guest'
+    netConnected: false,
+    guestInput: { mx: 0, mz: 0, camYaw: 0 },
+    players: [],
+    buildings: new Map(), // key: "gx,gz"
+    resources: [], // trees & rocks
+    enemies: [],
+    projectiles: [],
+    particles: [],
+    drops: [],
+    spawnQueue: 0,
+    spawnTimer: 0,
+    camMode: 0, // 0: 見下ろし, 1: 背後TPS(Roblox風), 2: ワイド俯瞰
+    camYaw: 0,
+    camPitch: 0.72
+  };
+
+  const CAM_MODES = [
+    { label: '🎥 見下ろし', dist: 21, defaultPitch: 0.78, minPitch: 0.35, maxPitch: 1.25, followSelf: false },
+    { label: '🎥 背後TPS',  dist: 11.5, defaultPitch: 0.36, minPitch: 0.16, maxPitch: 0.95, followSelf: true },
+    { label: '🎥 ワイド',   dist: 30, defaultPitch: 0.98, minPitch: 0.45, maxPitch: 1.35, followSelf: false }
+  ];
+
+  // Placement ghost meshes for P1 and P2
+  function makeGhostMesh(hex) {
+    const m = new THREE.Mesh(
+      new THREE.BoxGeometry(GRID_SIZE * 0.96, 2.0, GRID_SIZE * 0.96),
+      new THREE.MeshBasicMaterial({ color: hex, wireframe: false, transparent: true, opacity: 0.34 })
+    );
+    const edge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(new THREE.BoxGeometry(GRID_SIZE, 2.04, GRID_SIZE)),
+      new THREE.LineBasicMaterial({ color: hex })
+    );
+    m.add(edge);
+    m.position.y = 1.0;
+    scene.add(m);
+    return m;
+  }
+
+  // =========================================================
+  // 7. WORLD OBJECTS (TREES, ROCKS, BUILDINGS, PARTICLES)
+  // =========================================================
+  const worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  function spawnParticles(pos, colorHex, count = 8, speed = 5) {
+    const mat = new THREE.MeshLambertMaterial({ color: colorHex });
+    for (let i = 0; i < count; i++) {
+      const sz = 0.22 + Math.random() * 0.28;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sz, sz, sz), mat);
+      mesh.position.copy(pos);
+      mesh.position.y += 0.5 + Math.random() * 0.8;
+      worldGroup.add(mesh);
+      state.particles.push({
+        mesh,
+        vx: (Math.random() - 0.5) * speed * 2,
+        vy: 3 + Math.random() * speed,
+        vz: (Math.random() - 0.5) * speed * 2,
+        rotX: (Math.random() - 0.5) * 10,
+        rotZ: (Math.random() - 0.5) * 10,
+        life: 0.55 + Math.random() * 0.35
+      });
+    }
+  }
+
+  const dropMats = {
+    wood:  new THREE.MeshLambertMaterial({ color: '#d97706', emissive: '#78350f', emissiveIntensity: 0.25 }),
+    stone: new THREE.MeshLambertMaterial({ color: '#cbd5e1', emissive: '#475569', emissiveIntensity: 0.25 }),
+    gold:  new THREE.MeshPhongMaterial({ color: '#fde047', emissive: '#ca8a04', emissiveIntensity: 0.45, shininess: 100 })
+  };
+
+  function createDropMesh(kind) {
+    let geo;
+    if (kind === 'wood') geo = new THREE.BoxGeometry(0.62, 0.42, 0.42);
+    else if (kind === 'stone') geo = new THREE.DodecahedronGeometry(0.36, 0);
+    else geo = new THREE.CylinderGeometry(0.34, 0.34, 0.14, 10);
+
+    const mesh = new THREE.Mesh(geo, dropMats[kind]);
+    if (kind === 'gold') mesh.rotation.x = Math.PI / 2;
+    return mesh;
+  }
+
+  function spawnDrop(wx, wz, kind, amount) {
+    const mesh = createDropMesh(kind);
+    mesh.position.set(wx, 1.1, wz);
+    mesh.castShadow = true;
+    worldGroup.add(mesh);
+
+    const ang = Math.random() * Math.PI * 2;
+    const spd = 2.6 + Math.random() * 2.2;
+    state.drops.push({
+      mesh, kind, amount,
+      x: wx, y: 1.1, z: wz,
+      vx: Math.cos(ang) * spd,
+      vy: 5.5 + Math.random() * 2.2,
+      vz: Math.sin(ang) * spd,
+      age: 0,
+      bobPhase: Math.random() * Math.PI * 2
+    });
+  }
+
+  const trunkMat = new THREE.MeshLambertMaterial({ map: makeStudTexture('#8b5a2b', '#a06b38', 1) });
+  const leafMat = new THREE.MeshLambertMaterial({ map: makeStudTexture('#228b22', '#2eb82e', 2) });
+  const rockMat = new THREE.MeshLambertMaterial({ map: makeStudTexture('#7c8798', '#9aa5b5', 2) });
+  const goldMat = new THREE.MeshLambertMaterial({ color: '#ffd43b' });
+
+
+  function addResourceNode(type, x, z) {
+    const g = new THREE.Group();
+    if (type === 'tree') {
+      const trunk = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.6, 0.9), trunkMat);
+      trunk.position.y = 1.3; trunk.castShadow = true;
+      const leaves1 = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.8, 2.6), leafMat);
+      leaves1.position.y = 3.2; leaves1.castShadow = true;
+      const leaves2 = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.2, 1.7), leafMat);
+      leaves2.position.y = 4.5; leaves2.castShadow = true;
+      g.add(trunk, leaves1, leaves2);
+    } else {
+      const r1 = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.3, 1.7), rockMat);
+      r1.position.y = 0.65; r1.castShadow = true;
+      const r2 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.9, 1.1), rockMat);
+      r2.position.set(0.35, 1.45, -0.2); r2.castShadow = true;
+      const ore = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.42, 0.42), goldMat);
+      ore.position.set(-0.55, 0.95, 0.55);
+      g.add(r1, r2, ore);
+    }
+    const hp = type === 'tree' ? 3 : 4;
+    g.position.set(x, 0, z);
+    worldGroup.add(g);
+    const node = { type, x, z, hp, maxHp: hp, mesh: g, shake: 0 };
+    state.resources.push(node);
+    return node;
+  }
+
+  function spawnResourceNodes(countTrees = 14, countRocks = 10) {
+    const tryPos = () => {
+      for (let t = 0; t < 30; t++) {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 10 + Math.random() * (MAP_HALF - 13);
+        const x = Math.round(Math.cos(angle) * dist / GRID_SIZE) * GRID_SIZE;
+        const z = Math.round(Math.sin(angle) * dist / GRID_SIZE) * GRID_SIZE;
+        if (Math.abs(x) < 6 && Math.abs(z) < 6) continue;
+        if (state.buildings.has(`${x},${z}`)) continue;
+        if (state.resources.some(r => Math.hypot(r.x - x, r.z - z) < 3.2)) continue;
+        return { x, z };
+      }
+      return null;
+    };
+
+    for (const [type, count] of [['tree', countTrees], ['rock', countRocks]]) {
+      for (let i = 0; i < count; i++) {
+        const p = tryPos();
+        if (p) addResourceNode(type, p.x, p.z);
+      }
+    }
+  }
+
+  function createBuildingMesh(def) {
+    const g = new THREE.Group();
+    const mat = new THREE.MeshLambertMaterial({ map: blockTextures[def.id] });
+
+    if (def.id === 'wood_wall' || def.id === 'stone_wall') {
+      const box = new THREE.Mesh(new THREE.BoxGeometry(GRID_SIZE * 0.96, def.height, GRID_SIZE * 0.96), mat);
+      box.position.y = def.height / 2;
+      box.castShadow = true; box.receiveShadow = true;
+      g.add(box);
+      if (def.id === 'stone_wall') {
+        // Castle crenellation studs on top
+        for (let sx of [-0.6, 0.6]) {
+          for (let sz of [-0.6, 0.6]) {
+            const top = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.35, 0.55), mat);
+            top.position.set(sx, def.height + 0.17, sz);
+            g.add(top);
+          }
+        }
+      }
+    } else if (def.id === 'gate') {
+      const gateMat = new THREE.MeshLambertMaterial({
+        map: blockTextures[def.id], transparent: true, opacity: 0.72
+      });
+      const box = new THREE.Mesh(new THREE.BoxGeometry(GRID_SIZE * 0.94, def.height, GRID_SIZE * 0.42), gateMat);
+      box.position.y = def.height / 2;
+      const postL = new THREE.Mesh(new THREE.BoxGeometry(0.36, def.height + 0.2, 0.6), new THREE.MeshLambertMaterial({ color: '#1e3a8a' }));
+      postL.position.set(-0.82, def.height / 2 + 0.1, 0);
+      const postR = postL.clone();
+      postR.position.x = 0.82;
+      g.add(box, postL, postR);
+    } else if (def.id === 'turret') {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.7, 1.2, 1.7), mat);
+      base.position.y = 0.6; base.castShadow = true;
+      const head = new THREE.Group();
+      head.position.y = 1.55;
+      const cube = new THREE.Mesh(new THREE.BoxGeometry(1.05, 0.85, 1.05), new THREE.MeshLambertMaterial({ color: '#1d4ed8' }));
+      const barrel = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 1.35), new THREE.MeshLambertMaterial({ color: '#facc15' }));
+      barrel.position.set(0, 0.05, 0.85);
+      head.add(cube, barrel);
+      g.add(base, head);
+      g.userData.turretHead = head;
+    } else if (def.id === 'floor') {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(GRID_SIZE * 1.0, def.height, GRID_SIZE * 1.0), mat);
+      slab.position.y = def.height / 2;
+      slab.castShadow = true; slab.receiveShadow = true;
+      g.add(slab);
+    } else if (def.id === 'pad') {
+      const base = new THREE.Mesh(new THREE.BoxGeometry(1.75, 0.25, 1.75), new THREE.MeshLambertMaterial({ color: '#1e293b' }));
+      base.position.y = 0.125;
+      const spring = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.28, 12), new THREE.MeshPhongMaterial({ color: '#06b6d4', emissive: '#0891b2', emissiveIntensity: 0.6 }));
+      spring.position.y = 0.34;
+      const ring = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.12, 0.95), new THREE.MeshBasicMaterial({ color: '#fde047' }));
+      ring.position.y = 0.5;
+      g.add(base, spring, ring);
+    } else if (def.id === 'mine') {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.82, 0.24, 12), new THREE.MeshLambertMaterial({ color: '#1e293b' }));
+      base.position.y = 0.12;
+      const btn = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.36, 0.22, 10), new THREE.MeshPhongMaterial({ color: '#ff2e4c', emissive: '#dc2626', emissiveIntensity: 0.85 }));
+      btn.position.y = 0.28;
+      g.add(base, btn);
+    } else if (def.id === 'ice') {
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.24, 1.9), new THREE.MeshPhongMaterial({ color: '#7dd3fc', emissive: '#0284c7', emissiveIntensity: 0.3, transparent: true, opacity: 0.85, shininess: 100 }));
+      slab.position.y = 0.12;
+      g.add(slab);
+    } else if (def.id === 'spike') {
+      const pad = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.2, 1.85), new THREE.MeshLambertMaterial({ color: '#475569' }));
+      pad.position.y = 0.1;
+      g.add(pad);
+      const spikeMat = new THREE.MeshLambertMaterial({ color: '#ef4444' });
+      for (let sx of [-0.5, 0.5]) {
+        for (let sz of [-0.5, 0.5]) {
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.62, 4), spikeMat);
+          cone.position.set(sx, 0.45, sz);
+          g.add(cone);
+        }
+      }
+    }
+    return g;
+  }
+
+  // =========================================================
+  // 8. PLAYERS INITIALIZATION
+  // =========================================================
+  function getAvatar(p) {
+    return p.id === 0 && state.netRole !== 'guest' ? state : p.avatar;
+  }
+
+  function applyPlayerAvatar(p) {
+    const avatar = getAvatar(p);
+    if (!p.char) return;
+    // Apply outfit color
+    const col = AVATAR_COLORS[avatar.avatarColorIdx] || { torso: '#e11d48', leg: '#881337' };
+    p.char.torso.material = new THREE.MeshLambertMaterial({ map: makeStudTexture(col.torso, col.torso, 2) });
+    const legMat = new THREE.MeshLambertMaterial({ color: col.leg });
+    p.char.leftLeg.material = legMat;
+    p.char.rightLeg.material = legMat;
+
+    // Clear old hat
+    while (p.char.hatSlot.children.length > 0) p.char.hatSlot.remove(p.char.hatSlot.children[0]);
+    if (avatar.equippedHat === 'crown') {
+      const goldM = new THREE.MeshPhongMaterial({ color: '#facc15', emissive: '#ca8a04', emissiveIntensity: 0.45, shininess: 100 });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.24, 0.84), goldM);
+      base.position.y = 0.1;
+      p.char.hatSlot.add(base);
+      for (const [cx, cz] of [[-0.32,-0.32],[0.32,-0.32],[-0.32,0.32],[0.32,0.32]]) {
+        const sp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.26, 0.18), goldM);
+        sp.position.set(cx, 0.32, cz);
+        p.char.hatSlot.add(sp);
+      }
+    } else if (avatar.equippedHat === 'tophat') {
+      const blk = new THREE.MeshLambertMaterial({ color: '#111827' });
+      const brim = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.12, 1.15), blk);
+      brim.position.y = 0.05;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.16, 0.76), new THREE.MeshLambertMaterial({ color: '#ef4444' }));
+      band.position.y = 0.18;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.62, 0.72), blk);
+      top.position.y = 0.54;
+      p.char.hatSlot.add(brim, band, top);
+    } else if (avatar.equippedHat === 'cat') {
+      const earM = new THREE.MeshLambertMaterial({ color: '#f472b6' });
+      const eL = new THREE.Mesh(new THREE.ConeGeometry(0.22, 0.45, 4), earM);
+      eL.position.set(-0.26, 0.2, 0);
+      const eR = eL.clone(); eR.position.x = 0.26;
+      p.char.hatSlot.add(eL, eR);
+    } else if (avatar.equippedHat === 'horns') {
+      const hornM = new THREE.MeshPhongMaterial({ color: '#dc2626', emissive: '#7f1d1d', emissiveIntensity: 0.4 });
+      const hL = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.56, 5), hornM);
+      hL.position.set(-0.28, 0.24, 0.05); hL.rotation.z = 0.32;
+      const hR = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.56, 5), hornM);
+      hR.position.set(0.28, 0.24, 0.05); hR.rotation.z = -0.32;
+      p.char.hatSlot.add(hL, hR);
+    }
+
+    // Clear old jetpack
+    while (p.char.backSlot.children.length > 0) p.char.backSlot.remove(p.char.backSlot.children[0]);
+    if (avatar.equippedJetpack) {
+      const jetM = new THREE.MeshLambertMaterial({ color: '#e2e8f0' });
+      const glowM = new THREE.MeshBasicMaterial({ color: '#38bdf8' });
+      for (const ox of [-0.24, 0.24]) {
+        const tank = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.85, 8), jetM);
+        tank.position.set(ox, 0, -0.1);
+        const flame = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.38, 6), glowM);
+        flame.rotation.x = Math.PI;
+        flame.position.set(ox, -0.58, -0.1);
+        p.char.backSlot.add(tank, flame);
+      }
+    }
+  }
+
+  function createPlayers() {
+    const p1Char = createRobloxCharacter({
+      headColor: '#ffd166', torsoColor: '#2563eb', legColor: '#1e3a8a', faceType: 'happy'
+    });
+    const p2Char = createRobloxCharacter({
+      headColor: '#ffd166', torsoColor: '#e11d48', legColor: '#881337', faceType: 'cool'
+    });
+
+    p1Char.root.position.set(-3, 0, 3);
+    p2Char.root.position.set(3, 0, 3);
+    worldGroup.add(p1Char.root, p2Char.root);
+
+    const p1 = {
+      id: 0, name: '1P あおい', color: '#2b9cff',
+      avatar: { avatarColorIdx: 0, equippedHat: null, equippedJetpack: false, ownedAcc: [] },
+      char: p1Char, ghost: makeGhostMesh('#38bdf8'),
+      x: -3, y: 0, z: 3, vy: 0, dirX: 0, dirZ: 1, facing: 0,
+      hp: 100, maxHp: 100, downed: false, reviveProgress: 0,
+      selectedBuild: 0, attackCd: 0, swingTimer: 0, buildCd: 0,
+      walkCycle: 0, isMoving: false, labelEl: null
+    };
+    const p2 = {
+      id: 1, name: '2P あかい', color: '#ff5468',
+      avatar: { avatarColorIdx: -1, equippedHat: null, equippedJetpack: false, ownedAcc: [] },
+      char: p2Char, ghost: makeGhostMesh('#fb7185'),
+      x: 3, y: 0, z: 3, vy: 0, dirX: 0, dirZ: 1, facing: 0,
+      hp: 100, maxHp: 100, downed: false, reviveProgress: 0,
+      selectedBuild: 0, attackCd: 0, swingTimer: 0, buildCd: 0,
+      walkCycle: 0, isMoving: false, labelEl: null,
+      aiTimer: 0, aiStuck: 0, aiLastX: 3, aiLastZ: 3, aiStrafeDir: 1, chatText: '', chatTimer: 0, chatEl: null
+    };
+
+    const labelsLayer = document.getElementById('labels-layer');
+    labelsLayer.innerHTML = '';
+    [p1, p2].forEach(p => {
+      const el = document.createElement('div');
+      el.className = 'float-label';
+      el.style.borderColor = p.color;
+      el.textContent = p.name;
+      labelsLayer.appendChild(el);
+      p.labelEl = el;
+    });
+    const chatEl = document.createElement('div');
+    chatEl.className = 'chat-bubble';
+    chatEl.style.display = 'none';
+    labelsLayer.appendChild(chatEl);
+    p2.chatEl = chatEl;
+
+    const coreLabel = document.createElement('div');
+    coreLabel.id = 'core-float-label';
+    coreLabel.className = 'float-label';
+    coreLabel.style.borderColor = '#00e5ff';
+    coreLabel.style.color = '#bae6fd';
+    coreLabel.textContent = '💎 コア（守ろう！）';
+    labelsLayer.appendChild(coreLabel);
+
+    state.players = [p1, p2];
+    applyPlayerAvatar(p1);
+  }
+
+  // =========================================================
+  // 9. ENEMIES
+  // =========================================================
+  function partnerSay(text, dur = 3.2) {
+    const p2 = state.players[1];
+    if (!p2 || !state.aiPartner) return;
+    p2.chatText = text;
+    p2.chatTimer = dur;
+  }
+
+  function getEnemyConfig(kind) {
+    let cfg;
+    if (kind === 'zombie') {
+      cfg = {
+        headColor: '#65a30d', torsoColor: '#3f6212', legColor: '#365314', faceType: 'zombie',
+        scale: 1.0, hp: 42 + state.day * 14, speed: 3.3 + Math.min(state.day * 0.15, 1.5),
+        dmg: 10 + state.day * 2, gold: 2, color: '#65a30d', flying: false
+      };
+    } else if (kind === 'runner') {
+      cfg = {
+        headColor: '#a855f7', torsoColor: '#6b21a8', legColor: '#3b0764', faceType: 'zombie',
+        scale: 0.86, hp: 30 + state.day * 10, speed: 5.4 + Math.min(state.day * 0.18, 1.8),
+        dmg: 9 + state.day * 2, gold: 3, color: '#a855f7', flying: false
+      };
+    } else if (kind === 'flyer') {
+      cfg = {
+        headColor: '#ec4899', torsoColor: '#831843', legColor: '#500724', faceType: 'boss',
+        scale: 0.85, hp: 28 + state.day * 9, speed: 4.5 + Math.min(state.day * 0.14, 1.4),
+        dmg: 10 + state.day * 2, gold: 4, color: '#f472b6', flying: true
+      };
+    } else if (kind === 'blood_boss') {
+      cfg = {
+        headColor: '#ff1e42', torsoColor: '#450a0a', legColor: '#1f0404', faceType: 'boss',
+        scale: 2.35, hp: 420 + state.day * 95, speed: 2.7,
+        dmg: 38 + state.day * 5, gold: 25, color: '#ff1e42', flying: false
+      };
+    } else {
+      cfg = {
+        headColor: '#dc2626', torsoColor: '#7f1d1d', legColor: '#450a0a', faceType: 'boss',
+        scale: 1.55, hp: 165 + state.day * 45, speed: 2.35,
+        dmg: 26 + state.day * 4, gold: 9, color: '#ef4444', flying: false
+      };
+    }
+
+    return cfg;
+  }
+
+  function createEnemyModel(kind, cfg = getEnemyConfig(kind)) {
+    const char = createRobloxCharacter({ ...cfg, isZombie: true });
+    if (kind === 'flyer') {
+      // Add blocky bat wings
+      const wingMat = new THREE.MeshLambertMaterial({ color: '#be185d' });
+      const wL = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.16, 0.75), wingMat);
+      wL.position.set(-1.1, 1.85, -0.2);
+      const wR = wL.clone(); wR.position.x = 1.1;
+      char.body.add(wL, wR);
+    } else if (kind === 'blood_boss') {
+      // Add golden crown on Blood Boss
+      const crown = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.32, 0.86), new THREE.MeshPhongMaterial({ color: '#facc15', emissive: '#ca8a04', emissiveIntensity: 0.5 }));
+      crown.position.y = 3.05;
+      char.body.add(crown);
+    }
+
+    return char;
+  }
+
+  function spawnEnemy(forceKind = null) {
+    const side = Math.floor(Math.random() * 4);
+    let x = 0, z = 0;
+    const edge = MAP_HALF - 1;
+    if (side === 0) { x = (Math.random() - 0.5) * edge * 2; z = -edge; }
+    else if (side === 1) { x = (Math.random() - 0.5) * edge * 2; z = edge; }
+    else if (side === 2) { x = -edge; z = (Math.random() - 0.5) * edge * 2; }
+    else { x = edge; z = (Math.random() - 0.5) * edge * 2; }
+
+    let kind = forceKind || 'zombie';
+    if (!forceKind) {
+      const r = Math.random();
+      if (state.isBloodMoon && r < 0.34) kind = 'flyer';
+      else if (state.day >= 3 && r < 0.16) kind = 'golem';
+      else if (state.day >= 2 && r < 0.26) kind = 'flyer';
+      else if (state.day >= 2 && r < 0.52) kind = 'runner';
+    }
+
+    const cfg = getEnemyConfig(kind);
+    const char = createEnemyModel(kind, cfg);
+
+    const startY = cfg.flying ? 5.2 : 0;
+    char.root.position.set(x, startY, z);
+    worldGroup.add(char.root);
+
+    let jumpPower = 0;
+    if (kind === 'runner' && state.day >= 2) jumpPower = Math.min(18.5, 13.0 + (state.day - 2) * 1.4);
+    else if (kind === 'zombie' && state.day >= 3) jumpPower = Math.min(17.5, 12.2 + (state.day - 3) * 1.3);
+    else if (kind === 'golem' && state.day >= 4) jumpPower = Math.min(19.0, 14.2 + (state.day - 4) * 1.2);
+    else if (kind === 'blood_boss') jumpPower = 19.5;
+
+    state.enemies.push({
+      kind, char, x, z, y: startY, vy: 0, flying: !!cfg.flying,
+      hp: cfg.hp, maxHp: cfg.hp, speed: cfg.speed, dmg: cfg.dmg, gold: cfg.gold, color: cfg.color,
+      scale: cfg.scale, atkCd: 0, walkCycle: Math.random() * 6, slowTimer: 0, freezeTimer: 0, hitFlash: 0,
+      jumpPower, jumpCd: 0.6 + Math.random() * 0.8
+    });
+  }
+
+  // =========================================================
+  // 10. ACTIONS: BUILD, REPAIR, ATTACK, CHOP
+  // =========================================================
+  function getPlacementCell(p) {
+    const tx = p.x + Math.sin(p.facing) * 2.1;
+    const tz = p.z + Math.cos(p.facing) * 2.1;
+    const gx = Math.round(tx / GRID_SIZE) * GRID_SIZE;
+    const gz = Math.round(tz / GRID_SIZE) * GRID_SIZE;
+    return { gx, gz };
+  }
+
+  function tryBuildOrRepair(p) {
+    if (p.downed || p.buildCd > 0) return;
+    p.buildCd = 0.24;
+    p.swingTimer = 0.22;
+
+    const { gx, gz } = getPlacementCell(p);
+    if (Math.abs(gx) > MAP_HALF - 2 || Math.abs(gz) > MAP_HALF - 2) return;
+    if (Math.abs(gx) <= 2 && Math.abs(gz) <= 2) {
+      showToast('💎 コアの上には置けないよ！');
+      return;
+    }
+
+    const key = `${gx},${gz}`;
+    const existing = state.buildings.get(key);
+
+    // Repair existing building OR stack a 2nd block on top of walls!
+    if (existing) {
+      if (existing.hp < existing.maxHp) {
+        if (state.wood >= 1) {
+          state.wood -= 1;
+          existing.hp = existing.maxHp;
+          existing.mesh.scale.set(1.12, 1.12, 1.12);
+          Sound.build();
+          spawnParticles(new THREE.Vector3(gx, existing.topY, gz), '#72ffbe', 6, 3.5);
+          updateHud();
+        } else {
+          showToast('🪵 修理には木が1必要！');
+        }
+        return;
+      }
+      // Stack up to 20 blocks high on wood_wall or stone_wall!
+      if ((existing.id === 'wood_wall' || existing.id === 'stone_wall') && existing.levels < 20) {
+        const bdef = existing.def;
+        if (state.wood < bdef.wood || state.stone < bdef.stone || state.gold < bdef.gold) {
+          showToast(`${existing.levels + 1}段目の資材が足りない！（必要: 木${bdef.wood} 石${bdef.stone}）`);
+          return;
+        }
+        state.wood -= bdef.wood;
+        state.stone -= bdef.stone;
+        state.gold -= bdef.gold;
+        state.builtCount++;
+        const upperMesh = createBuildingMesh(bdef);
+        upperMesh.position.y = existing.topY;
+        existing.mesh.add(upperMesh);
+        existing.levels += 1;
+        existing.topY = bdef.height * existing.levels;
+        existing.maxHp += bdef.hp;
+        existing.hp += bdef.hp;
+        Sound.build();
+        spawnParticles(new THREE.Vector3(gx, existing.topY, gz), bdef.color, 8, 4.5);
+        showToast(`🧱 ${existing.levels}段目を積み上げた！（最大20段）`);
+        updateHud();
+      } else if (existing.levels >= 20) {
+        showToast('🧱 最大の高さ（20段）に達したよ！');
+      }
+      return;
+    }
+
+    const def = BUILD_DEFS[p.selectedBuild];
+    if (state.wood < def.wood || state.stone < def.stone || state.gold < def.gold) {
+      showToast(`資材が足りない！（必要: 木${def.wood} 石${def.stone} 金${def.gold}）`);
+      return;
+    }
+
+    // Prevent placing solid block right inside a player at ground level
+    if (def.solid === true) {
+      for (const pl of state.players) {
+        if (Math.abs(pl.x - gx) < 1.15 && Math.abs(pl.z - gz) < 1.15 && pl.y < def.height - 0.3) {
+          showToast('プレイヤーが重なっているよ！少し離れて置いてね');
+          return;
+        }
+      }
+    }
+
+    state.wood -= def.wood;
+    state.stone -= def.stone;
+    state.gold -= def.gold;
+    state.builtCount++;
+
+    // Floor/Roof blocks snap to current player elevation (or 1st-floor roof at y=2.2 if standing on ground!)
+    let baseY = 0;
+    if (def.id === 'floor') {
+      baseY = p.y >= 1.2 ? Math.max(0, p.y - def.height) : 2.2;
+    }
+
+    const mesh = createBuildingMesh(def);
+    mesh.position.set(gx, baseY, gz);
+    mesh.scale.set(0.2, 0.2, 0.2); // pop-in animation
+    worldGroup.add(mesh);
+
+    state.buildings.set(key, {
+      id: def.id, def, gx, gz, hp: def.hp, maxHp: def.hp, mesh, fireCd: 0,
+      levels: 1, baseY, topY: baseY + def.height
+    });
+
+    Sound.build();
+    spawnParticles(new THREE.Vector3(gx, 0.8, gz), def.color, 7, 4);
+    updateHud();
+  }
+
+  function tryDemolish(p) {
+    if (p.downed || p.buildCd > 0) return;
+    p.buildCd = 0.22;
+    p.swingTimer = 0.22;
+
+    // 1. First check if player is stuck inside or standing on a building cell, then check placement cell in front
+    const ownGx = Math.round(p.x / GRID_SIZE) * GRID_SIZE;
+    const ownGz = Math.round(p.z / GRID_SIZE) * GRID_SIZE;
+    const { gx, gz } = getPlacementCell(p);
+
+    let targetKey = null;
+    const ownB = state.buildings.get(`${ownGx},${ownGz}`);
+    // If stuck inside a block (y below its top), prioritize breaking it to free the player immediately!
+    if (ownB && p.y < ownB.topY - 0.5) {
+      targetKey = `${ownGx},${ownGz}`;
+    } else if (state.buildings.has(`${gx},${gz}`)) {
+      targetKey = `${gx},${gz}`;
+    } else if (ownB) {
+      targetKey = `${ownGx},${ownGz}`;
+    } else {
+      // Fallback: nearest building within 2.8 units
+      let bestD = 2.8;
+      state.buildings.forEach((b, k) => {
+        const d = Math.hypot(b.gx - p.x, b.gz - p.z);
+        if (d < bestD) { bestD = d; targetKey = k; }
+      });
+    }
+
+    if (!targetKey) {
+      showToast('🔨 壊せる建物が近くにないよ');
+      return;
+    }
+
+    const b = state.buildings.get(targetKey);
+    const bdef = b.def;
+    Sound.chop();
+
+    // If multi-level wall (>1), remove the top block first; if 1 level, remove the whole building
+    if (b.levels > 1 && b.mesh.children.length > 1) {
+      const topChild = b.mesh.children[b.mesh.children.length - 1];
+      b.mesh.remove(topChild);
+      b.levels -= 1;
+      b.topY = bdef.height * b.levels;
+      b.maxHp = Math.max(bdef.hp, b.maxHp - bdef.hp);
+      b.hp = Math.min(b.hp, b.maxHp);
+      spawnParticles(new THREE.Vector3(b.gx, b.topY + 0.8, b.gz), bdef.color, 8, 4.5);
+    } else {
+      worldGroup.remove(b.mesh);
+      state.buildings.delete(targetKey);
+      spawnParticles(new THREE.Vector3(b.gx, 1.0, b.gz), bdef.color, 10, 5);
+    }
+
+    // Refund half of the block's materials as collectible drops
+    if (bdef.wood > 0) spawnDrop(b.gx, b.gz, 'wood', Math.max(1, Math.floor(bdef.wood / 2)));
+    if (bdef.stone > 0) spawnDrop(b.gx, b.gz, 'stone', Math.max(1, Math.floor(bdef.stone / 2)));
+    if (bdef.gold > 0) spawnDrop(b.gx, b.gz, 'gold', Math.max(1, Math.floor(bdef.gold / 2)));
+    showToast(`🔨 ${bdef.name}を壊した！（資材を一部回収）`);
+    updateHud();
+  }
+
+  function tryAttackOrMine(p) {
+    if (p.downed || p.attackCd > 0) return;
+    p.attackCd = 0.34;
+    p.swingTimer = 0.25;
+    Sound.swing();
+
+    const reach = 2.85;
+    const fx = p.x + Math.sin(p.facing) * 1.4;
+    const fz = p.z + Math.cos(p.facing) * 1.4;
+    const dmg = 20 + (state.weaponLv - 1) * 14;
+
+    let hitSomething = false;
+
+    // 1. Check melee enemies (3D distance so jumping/high-ground hits work)
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      const dist = Math.hypot(e.x - fx, e.z - fz);
+      const dy = Math.abs((e.y + 1.0) - (p.y + 1.0));
+      if (dist < reach * 0.85 + e.scale * 0.5 && dy < 2.6) {
+        e.hp -= dmg;
+        e.hitFlash = 0.14;
+        const ang = Math.atan2(e.x - p.x, e.z - p.z);
+        e.x += Math.sin(ang) * 0.7;
+        e.z += Math.cos(ang) * 0.7;
+        Sound.hit();
+        spawnParticles(new THREE.Vector3(e.x, e.y + 1.3, e.z), e.color, 5, 4.5);
+        hitSomething = true;
+        if (e.hp <= 0) killEnemy(i);
+      }
+    }
+
+    // 1.5. Ranged Bow / Laser Blaster shot when enemies exist and not chopping a tree/rock right in front!
+    const nearTreeRock = state.resources.some(r => Math.hypot(r.x - p.x, r.z - p.z) < 3.4);
+    if (!hitSomething && state.enemies.length > 0 && !nearTreeRock) {
+      let targetE = null, bestD = 26;
+      for (const e of state.enemies) {
+        const d = Math.hypot(e.x - p.x, e.z - p.z);
+        if (d < bestD) { bestD = d; targetE = e; }
+      }
+      if (targetE) {
+        Sound.shoot();
+        const sx = p.x, sy = p.y + 1.75, sz = p.z;
+        const tx = targetE.x, ty = targetE.y + 1.3 * targetE.scale, tz = targetE.z;
+        const dx = tx - sx, dy = ty - sy, dz = tz - sz;
+        const d3 = Math.hypot(dx, dy, dz) || 1;
+        const spd = 26 + state.bowLv * 4;
+        const projColors = ['#f59e0b', '#38bdf8', '#c084fc', '#f43f5e'];
+        const pCol = projColors[Math.min(state.bowLv - 1, projColors.length - 1)];
+        const projMesh = new THREE.Mesh(
+          new THREE.BoxGeometry(0.24, 0.24, 0.85),
+          new THREE.MeshBasicMaterial({ color: pCol })
+        );
+        projMesh.position.set(sx, sy, sz);
+        projMesh.lookAt(tx, ty, tz);
+        worldGroup.add(projMesh);
+        state.projectiles.push({
+          mesh: projMesh,
+          x: sx, y: sy, z: sz,
+          vx: (dx / d3) * spd, vy: (dy / d3) * spd, vz: (dz / d3) * spd,
+          dmg: 14 + (state.bowLv - 1) * 11,
+          life: 1.35
+        });
+        hitSomething = true;
+      }
+    }
+
+    // 2. Check resource nodes (trees / rocks) with generous reach around player
+    if (!hitSomething) {
+      let bestResIdx = -1, bestDist = 3.6;
+      for (let i = state.resources.length - 1; i >= 0; i--) {
+        const res = state.resources[i];
+        const dist = Math.min(Math.hypot(res.x - fx, res.z - fz), Math.hypot(res.x - p.x, res.z - p.z));
+        if (dist < bestDist) { bestDist = dist; bestResIdx = i; }
+      }
+      if (bestResIdx !== -1) {
+        const res = state.resources[bestResIdx];
+        res.hp -= 1;
+        res.shake = 0.24;
+        // Shrink slightly as it gets mined so progress is visually obvious
+        const hpRatio = Math.max(0.55, res.hp / res.maxHp);
+        res.mesh.scale.setScalar(0.55 + hpRatio * 0.45);
+        Sound.chop();
+        const broke = res.hp <= 0;
+        if (res.type === 'tree') {
+          spawnParticles(new THREE.Vector3(res.x, 1.5, res.z), '#c97b36', 6, 4);
+          spawnDrop(res.x, res.z, 'wood', 2);
+          if (broke) {
+            spawnDrop(res.x, res.z, 'wood', 2);
+            spawnDrop(res.x, res.z, 'wood', 1);
+          }
+        } else {
+          spawnParticles(new THREE.Vector3(res.x, 1.0, res.z), '#9aa5b1', 6, 4);
+          spawnDrop(res.x, res.z, 'stone', 2);
+          if (Math.random() < 0.55) spawnDrop(res.x, res.z, 'gold', 1);
+          if (broke) {
+            spawnDrop(res.x, res.z, 'stone', 3);
+            spawnDrop(res.x, res.z, 'gold', 2);
+          }
+        }
+        if (broke) {
+          worldGroup.remove(res.mesh);
+          state.resources.splice(bestResIdx, 1);
+        }
+      }
+    }
+  }
+
+  function killEnemy(index) {
+    const e = state.enemies[index];
+    Sound.oof();
+    spawnParticles(new THREE.Vector3(e.x, 1.4, e.z), e.color, 12, 6.5);
+    worldGroup.remove(e.char.root);
+    state.enemies.splice(index, 1);
+    state.kills++;
+    spawnDrop(e.x, e.z, 'gold', e.gold);
+    updateHud();
+  }
+
+  // =========================================================
+  // 11. INPUT HANDLING (KEYBOARD + DRAG JOYSTICK + TOUCH)
+  // =========================================================
+  const keys = {};
+  const vjoy = { active: false, pointerId: null, startX: 0, startY: 0, dx: 0, dy: 0 };
+  const camDrag = { active: false, pointerId: null, lastX: 0, lastY: 0 };
+  const vjoyRing = document.getElementById('vjoy-ring');
+  const vjoyKnob = document.getElementById('vjoy-knob');
+
+  function mapKeyToCode(e) {
+    if (e.code && e.code !== 'Unidentified') return e.code;
+    const k = (e.key || '').toLowerCase();
+    const fallback = {
+      w: 'KeyW', a: 'KeyA', s: 'KeyS', d: 'KeyD',
+      q: 'KeyQ', e: 'KeyE', f: 'KeyF', m: 'KeyM',
+      ' ': 'Space', enter: 'Enter', shift: 'ShiftRight',
+      arrowup: 'ArrowUp', arrowdown: 'ArrowDown', arrowleft: 'ArrowLeft', arrowright: 'ArrowRight',
+      '1': 'Digit1', '2': 'Digit2', '3': 'Digit3', '4': 'Digit4', '5': 'Digit5'
+    };
+    return fallback[k] || e.code;
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target.matches?.('input, textarea, select')) return;
+    const code = mapKeyToCode(e);
+    const low = (e.key || '').toLowerCase();
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(code) || low === ' ') {
+      e.preventDefault();
+    }
+    keys[code] = true;
+    if (low) keys['key_' + low] = true;
+
+    if (code === 'Escape' || low === 'escape') {
+      if (!document.getElementById('overlay-shop').classList.contains('hidden')) {
+        closeShop();
+      } else if (state.started && !state.gameOver) {
+        togglePause();
+      }
+      return;
+    }
+
+    if (!state.started || state.paused || state.gameOver) return;
+    const p1 = state.players[0];
+    const p2 = state.players[1];
+
+    if (state.netRole === 'guest') {
+      const actions = { KeyQ: 'jump', KeyE: 'build', KeyF: 'attack', KeyX: 'demolish' };
+      if (actions[code]) Net.send({ t: 'act', a: actions[code] });
+      if (code === 'KeyV') cycleCameraMode();
+      const slot = /^Digit([1-9])$/.exec(code)?.[1] || /^[1-9]$/.exec(low)?.[0];
+      if (slot) selectBuildSlot(Number(slot) - 1);
+      return;
+    }
+
+    // P1 actions
+    if (code === 'KeyQ' || low === 'q') tryJump(p1);
+    if (code === 'KeyE' || low === 'e') tryBuildOrRepair(p1);
+    if (code === 'KeyF' || low === 'f') tryAttackOrMine(p1);
+    if (code === 'KeyV' || low === 'v') cycleCameraMode();
+    if (code === 'KeyX' || low === 'x') tryDemolish(p1);
+    if (['Digit1','Digit2','Digit3','Digit4','Digit5','Digit6','Digit7','Digit8','Digit9'].includes(code)) {
+      p1.selectedBuild = parseInt(code.slice(-1), 10) - 1;
+      renderBuildSlots();
+    } else if (['1','2','3','4','5','6','7','8','9'].includes(low)) {
+      p1.selectedBuild = parseInt(low, 10) - 1;
+      renderBuildSlots();
+    }
+
+    // P2 actions (when human controlled)
+    if (!state.aiPartner && state.netRole === 'none') {
+      if (code === 'ShiftRight' || code === 'ShiftLeft' || code === 'Slash' || low === '/') tryJump(p2);
+      if (code === 'Enter' || low === 'enter') tryBuildOrRepair(p2);
+      if (code === 'Space' || code === 'Period' || low === ' ' || low === '.') tryAttackOrMine(p2);
+      if (code === 'KeyM' || low === 'm') {
+        p2.selectedBuild = (p2.selectedBuild + 1) % BUILD_DEFS.length;
+        renderBuildSlots();
+      }
+    }
+  }, { passive: false });
+
+  window.addEventListener('keyup', (e) => {
+    const code = mapKeyToCode(e);
+    const low = (e.key || '').toLowerCase();
+    keys[code] = false;
+    if (low) keys['key_' + low] = false;
+  });
+
+  function clearMoveInput() {
+    Object.keys(keys).forEach(k => { keys[k] = false; });
+    vjoy.active = false;
+    vjoy.dx = 0; vjoy.dy = 0;
+    vjoyRing.style.display = 'none';
+    camDrag.active = false;
+  }
+  window.addEventListener('blur', clearMoveInput);
+
+  // Canvas pointer drag: Left half = 1P move joystick, Right half (or right-click) = Camera orbit!
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('pointerdown', (e) => {
+    canvas.focus();
+    Sound.init();
+    if (!state.started || state.paused || state.gameOver) return;
+    const rect = canvas.getBoundingClientRect();
+    const isRightSide = (e.clientX - rect.left) > rect.width * 0.5 || e.button === 2;
+
+    if (isRightSide && !camDrag.active) {
+      camDrag.active = true;
+      camDrag.pointerId = e.pointerId;
+      camDrag.lastX = e.clientX;
+      camDrag.lastY = e.clientY;
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    } else if (!vjoy.active) {
+      vjoy.active = true;
+      vjoy.pointerId = e.pointerId;
+      vjoy.startX = e.clientX;
+      vjoy.startY = e.clientY;
+      vjoy.dx = 0;
+      vjoy.dy = 0;
+      vjoyRing.style.left = e.clientX + 'px';
+      vjoyRing.style.top = e.clientY + 'px';
+      vjoyKnob.style.transform = 'translate(-50%, -50%)';
+      vjoyRing.style.display = 'block';
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+    }
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if (camDrag.active && e.pointerId === camDrag.pointerId) {
+      const dx = e.clientX - camDrag.lastX;
+      const dy = e.clientY - camDrag.lastY;
+      camDrag.lastX = e.clientX;
+      camDrag.lastY = e.clientY;
+      state.camYaw -= dx * 0.0085;
+      const cfg = CAM_MODES[state.camMode];
+      state.camPitch = THREE.MathUtils.clamp(state.camPitch + dy * 0.006, cfg.minPitch, cfg.maxPitch);
+      return;
+    }
+    if (!vjoy.active || e.pointerId !== vjoy.pointerId) return;
+    const rawX = e.clientX - vjoy.startX;
+    const rawY = e.clientY - vjoy.startY;
+    const maxR = 40;
+    const dist = Math.hypot(rawX, rawY);
+    const clamped = Math.min(dist, maxR);
+    const ang = Math.atan2(rawY, rawX);
+    const kx = Math.cos(ang) * clamped;
+    const ky = Math.sin(ang) * clamped;
+    vjoyKnob.style.transform = `translate(calc(-50% + ${kx}px), calc(-50% + ${ky}px))`;
+    if (dist > 8) {
+      vjoy.dx = kx / maxR;
+      vjoy.dy = ky / maxR;
+    } else {
+      vjoy.dx = 0;
+      vjoy.dy = 0;
+    }
+  });
+
+  function endPointer(e) {
+    if (camDrag.active && (!e || e.pointerId === camDrag.pointerId)) {
+      camDrag.active = false;
+      camDrag.pointerId = null;
+    }
+    if (vjoy.active && (!e || e.pointerId === vjoy.pointerId)) {
+      vjoy.active = false;
+      vjoy.pointerId = null;
+      vjoy.dx = 0;
+      vjoy.dy = 0;
+      vjoyRing.style.display = 'none';
+    }
+  }
+  canvas.addEventListener('pointerup', endPointer);
+  canvas.addEventListener('pointercancel', endPointer);
+
+  // Multi-touch safe action buttons: trigger immediately on pointerdown without interrupting left-hand drag!
+  function bindActionButton(id, fn) {
+    const el = document.getElementById(id);
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      Sound.init();
+      if (state.started && !state.paused && !state.gameOver) fn();
+    }, { passive: false });
+  }
+  bindActionButton('btn-p1-atk', () => state.netRole === 'guest' ? Net.send({ t: 'act', a: 'attack' }) : tryAttackOrMine(state.players[0]));
+  bindActionButton('btn-p1-bld', () => state.netRole === 'guest' ? Net.send({ t: 'act', a: 'build' }) : tryBuildOrRepair(state.players[0]));
+  bindActionButton('btn-p1-jmp', () => state.netRole === 'guest' ? Net.send({ t: 'act', a: 'jump' }) : tryJump(state.players[0]));
+  bindActionButton('btn-p1-brk', () => state.netRole === 'guest' ? Net.send({ t: 'act', a: 'demolish' }) : tryDemolish(state.players[0]));
+  function tryJump(p) {
+    if (p.downed) return;
+    const floorY = getSupportHeight(p.x, p.z, p.y);
+    if (p.y <= floorY + 0.08 && p.vy <= 0.5) {
+      p.vy = getAvatar(p).equippedJetpack ? 20.5 : 17.6; // Clears 2+ stacked blocks!
+      Sound.jump();
+      spawnParticles(new THREE.Vector3(p.x, p.y + 0.1, p.z), '#ffffff', 5, 3.0);
+    }
+  }
+
+  // =========================================================
+  // 12. SMART AI PARTNER LOGIC (2P AUTONOMOUS CO-OP)
+  // =========================================================
+  function aiMoveHelper(p2, tx, tz, dt) {
+    let dx = tx - p2.x;
+    let dz = tz - p2.z;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.8) {
+      p2.aiStuck = 0;
+      return { mx: 0, mz: 0, dist: len };
+    }
+    let mx = dx / len;
+    let mz = dz / len;
+
+    // Detect if stuck against a wall or core -> jump over wall or sidestep around core!
+    const moved = Math.hypot(p2.x - p2.aiLastX, p2.z - p2.aiLastZ);
+    p2.aiLastX = p2.x;
+    p2.aiLastZ = p2.z;
+    if (moved < 0.04) {
+      p2.aiStuck += dt;
+    } else {
+      p2.aiStuck = Math.max(0, p2.aiStuck - dt * 2);
+    }
+
+    // Check 1.3 units ahead for obstacle
+    const aheadX = p2.x + mx * 1.35;
+    const aheadZ = p2.z + mz * 1.35;
+    const blockedAhead = isBlockedFor(aheadX, aheadZ, false, p2.y);
+
+    if (blockedAhead || p2.aiStuck > 0.25) {
+      // If blocked by the center core, steer tangentially around it
+      if (Math.hypot(aheadX, aheadZ) < 2.6) {
+        const px = -mz * p2.aiStrafeDir;
+        const pz = mx * p2.aiStrafeDir;
+        mx = mx * 0.25 + px * 0.95;
+        mz = mz * 0.25 + pz * 0.95;
+      } else {
+        // Jump over our own walls smoothly!
+        tryJump(p2);
+        if (p2.aiStuck > 0.7) {
+          p2.aiStrafeDir *= -1;
+          mx = -mz * p2.aiStrafeDir;
+          mz = mx * p2.aiStrafeDir;
+          p2.aiStuck = 0.2;
+        }
+      }
+    }
+
+    const nlen = Math.hypot(mx, mz) || 1;
+    mx /= nlen; mz /= nlen;
+    p2.facing = Math.atan2(mx, mz);
+    return { mx, mz, dist: len };
+  }
+
+  function aiDirectBuild(p2, gx, gz, buildIdx) {
+    // Smart direct placement at target grid cell (checks resources & avoids overlapping players)
+    if (p2.buildCd > 0) return false;
+    const key = `${gx},${gz}`;
+    const existing = state.buildings.get(key);
+    if (existing) {
+      if (existing.hp < existing.maxHp && state.wood >= 1) {
+        p2.selectedBuild = buildIdx;
+        p2.facing = Math.atan2(gx - p2.x, gz - p2.z);
+        state.wood -= 1;
+        existing.hp = existing.maxHp;
+        existing.mesh.scale.set(1.12, 1.12, 1.12);
+        p2.buildCd = 0.35;
+        p2.swingTimer = 0.22;
+        Sound.build();
+        spawnParticles(new THREE.Vector3(gx, existing.topY, gz), '#72ffbe', 6, 3.5);
+        updateHud();
+        return true;
+      }
+      return false;
+    }
+
+    const def = BUILD_DEFS[buildIdx];
+    if (!def || state.wood < def.wood || state.stone < def.stone || state.gold < def.gold) return false;
+    if (def.solid === true) {
+      for (const pl of state.players) {
+        if (Math.abs(pl.x - gx) < 1.25 && Math.abs(pl.z - gz) < 1.25 && pl.y < def.height) return false;
+      }
+    }
+
+    state.wood -= def.wood;
+    state.stone -= def.stone;
+    state.gold -= def.gold;
+    state.builtCount++;
+    p2.selectedBuild = buildIdx;
+    p2.buildCd = 0.45;
+    p2.swingTimer = 0.22;
+    p2.facing = Math.atan2(gx - p2.x, gz - p2.z);
+
+    const mesh = createBuildingMesh(def);
+    mesh.position.set(gx, 0, gz);
+    mesh.scale.set(0.2, 0.2, 0.2);
+    worldGroup.add(mesh);
+    state.buildings.set(key, {
+      id: def.id, def, gx, gz, hp: def.hp, maxHp: def.hp, mesh, fireCd: 0,
+      levels: 1, baseY: 0, topY: def.height
+    });
+    Sound.build();
+    spawnParticles(new THREE.Vector3(gx, 0.8, gz), def.color, 7, 4);
+    updateHud();
+    return true;
+  }
+
+  function updateAiPartner(p2, dt) {
+    if (p2.downed) return { mx: 0, mz: 0 };
+    const p1 = state.players[0];
+    const order = state.aiOrder;
+
+    // 1. HIGHEST PRIORITY: Revive P1 if downed!
+    if (p1.downed) {
+      if (p2.chatTimer <= 0) partnerSay('いま助けに行くよ！', 2.5);
+      const mv = aiMoveHelper(p2, p1.x, p1.z, dt);
+      return { mx: mv.mx, mz: mv.mz };
+    }
+
+    // 2. Pick up nearby dropped items (within 7 units) so nothing goes to waste!
+    let nearDrop = null, bestDropD = 7.2;
+    for (const dr of state.drops) {
+      if (dr.age < 0.25) continue;
+      const d = Math.hypot(dr.x - p2.x, dr.z - p2.z);
+      if (d < bestDropD) { bestDropD = d; nearDrop = dr; }
+    }
+    if (nearDrop && (state.enemies.length === 0 || bestDropD < 3.8)) {
+      const mv = aiMoveHelper(p2, nearDrop.x, nearDrop.z, dt);
+      return { mx: mv.mx, mz: mv.mz };
+    }
+
+    // 3. COMBAT: Smart target prioritization (Core attackers / Bosses / Closest threat) + Ranged Kiting!
+    if (state.enemies.length > 0 && order !== 'gather') {
+      let bestTarget = null, bestScore = 9999;
+      for (const e of state.enemies) {
+        const dMe = Math.hypot(e.x - p2.x, e.z - p2.z);
+        const dCore = Math.hypot(e.x, e.z);
+        // Prioritize enemies threatening the core or player (or follow P1 closely if in 'follow' mode)
+        let score = dMe * 0.65 + dCore * 0.55;
+        if (order === 'follow') score = Math.hypot(e.x - p1.x, e.z - p1.z) * 0.9 + dMe * 0.3;
+        if (e.kind === 'blood_boss' || e.kind === 'golem') score -= 4.5;
+        if (dCore < 7.5) score -= 5.0;
+        if (score < bestScore) { bestScore = score; bestTarget = e; }
+      }
+
+      if (bestTarget) {
+        const dTarget = Math.hypot(bestTarget.x - p2.x, bestTarget.z - p2.z);
+        p2.facing = Math.atan2(bestTarget.x - p2.x, bestTarget.z - p2.z);
+
+        // Low HP (< 38%): kite backwards and fire ranged blaster safely!
+        if (p2.hp < p2.maxHp * 0.38 && dTarget < 8.5) {
+          if (p2.chatTimer <= 0) partnerSay('ピンチ！遠くから撃つよ！', 2.5);
+          if (p2.attackCd <= 0) tryAttackOrMine(p2);
+          const awayX = p2.x - (bestTarget.x - p2.x);
+          const awayZ = p2.z - (bestTarget.z - p2.z);
+          const mv = aiMoveHelper(p2, awayX, awayZ, dt);
+          return { mx: mv.mx, mz: mv.mz };
+        }
+
+        // Fire ranged blaster while approaching or against flying monsters!
+        if (dTarget < 15 && p2.attackCd <= 0) {
+          tryAttackOrMine(p2);
+        }
+
+        // If flying monster, stay at comfortable sniping distance (~6 units)
+        if (bestTarget.flying && dTarget < 6.5) {
+          return { mx: 0, mz: 0 };
+        }
+
+        // In 'follow' mode, don't stray too far from P1
+        if (order === 'follow' && Math.hypot(bestTarget.x - p1.x, bestTarget.z - p1.z) > 10) {
+          const mv = aiMoveHelper(p2, p1.x + 2.2, p1.z + 1.5, dt);
+          return { mx: mv.mx, mz: mv.mz };
+        }
+
+        if (dTarget > 2.2) {
+          const mv = aiMoveHelper(p2, bestTarget.x, bestTarget.z, dt);
+          return { mx: mv.mx, mz: mv.mz };
+        }
+        return { mx: 0, mz: 0 };
+      }
+    }
+
+    // 4. FOLLOW ORDER (peaceful): stay right beside P1 and help chop/defend!
+    if (order === 'follow') {
+      const distP1 = Math.hypot(p1.x - p2.x, p1.z - p2.z);
+      if (distP1 > 3.6) {
+        const mv = aiMoveHelper(p2, p1.x + 2.0, p1.z + 1.5, dt);
+        return { mx: mv.mx, mz: mv.mz };
+      }
+      // Help chop any tree/rock right next to P1!
+      for (const res of state.resources) {
+        if (Math.hypot(res.x - p2.x, res.z - p2.z) < 3.5) {
+          p2.facing = Math.atan2(res.x - p2.x, res.z - p2.z);
+          tryAttackOrMine(p2);
+          break;
+        }
+      }
+      return { mx: 0, mz: 0 };
+    }
+
+    // 5. REPAIR DAMAGED BUILDINGS FIRST (when not in strict 'gather' mode)
+    if (order !== 'gather' && state.wood >= 2) {
+      let hurtB = null, lowestRatio = 0.78;
+      state.buildings.forEach((b) => {
+        const ratio = b.hp / b.maxHp;
+        if (ratio < lowestRatio) { lowestRatio = ratio; hurtB = b; }
+      });
+      if (hurtB) {
+        const d = Math.hypot(hurtB.gx - p2.x, hurtB.gz - p2.z);
+        if (d > 2.6) {
+          const mv = aiMoveHelper(p2, hurtB.gx, hurtB.gz, dt);
+          return { mx: mv.mx, mz: mv.mz };
+        } else {
+          if (aiDirectBuild(p2, hurtB.gx, hurtB.gz, 0) && p2.chatTimer <= 0) {
+            partnerSay('壊れかけた壁を直したよ！', 2.4);
+          }
+          return { mx: 0, mz: 0 };
+        }
+      }
+    }
+
+    // 6. SMART FORTRESS BUILDING (in 'auto' or 'defend' mode when resources allow)
+    if (order !== 'gather' && (state.wood >= 5 || state.stone >= 4)) {
+      // Planned blueprint around Core: Gates on axes, Turrets on corners, Walls in between, Traps outside!
+      const blueprint = [
+        { x: 0, z: 4, idx: 4 }, { x: 0, z: -4, idx: 4 }, { x: 4, z: 0, idx: 4 }, { x: -4, z: 0, idx: 4 }, // Team Gates
+        { x: 4, z: 4, idx: 5 }, { x: -4, z: 4, idx: 5 }, { x: 4, z: -4, idx: 5 }, { x: -4, z: -4, idx: 5 }, // Corner Turrets
+        { x: 4, z: 2, idx: 1 }, { x: 4, z: -2, idx: 1 }, { x: -4, z: 2, idx: 1 }, { x: -4, z: -2, idx: 1 },
+        { x: 2, z: 4, idx: 1 }, { x: -2, z: 4, idx: 1 }, { x: 2, z: -4, idx: 1 }, { x: -2, z: -4, idx: 1 },
+        { x: 0, z: 6, idx: 8 }, { x: 0, z: -6, idx: 8 }, { x: 6, z: 0, idx: 8 }, { x: -6, z: 0, idx: 8 }, // Ice Traps outside gates!
+        { x: 6, z: 6, idx: 6 }, { x: -6, z: 6, idx: 6 }, { x: 6, z: -6, idx: 6 }, { x: -6, z: -6, idx: 6 }  // Spike Traps
+      ];
+
+      let chosen = null;
+      for (const bp of blueprint) {
+        if (state.buildings.has(`${bp.x},${bp.z}`)) continue;
+        // Fallback stone wall -> wood wall if low on stone
+        let useIdx = bp.idx;
+        if (useIdx === 1 && state.stone < 4 && state.wood >= 3) useIdx = 0;
+        const def = BUILD_DEFS[useIdx];
+        if (state.wood >= def.wood && state.stone >= def.stone && state.gold >= def.gold) {
+          chosen = { x: bp.x, z: bp.z, idx: useIdx, name: def.name };
+          break;
+        }
+      }
+
+      if (chosen) {
+        const d = Math.hypot(chosen.x - p2.x, chosen.z - p2.z);
+        if (d > 2.7) {
+          const mv = aiMoveHelper(p2, chosen.x, chosen.z, dt);
+          return { mx: mv.mx, mz: mv.mz };
+        } else if (d < 1.35) {
+          // Step slightly back so we don't overlap the block we're placing
+          const mv = aiMoveHelper(p2, p2.x + (p2.x - chosen.x) * 2, p2.z + (p2.z - chosen.z) * 2, dt);
+          return { mx: mv.mx, mz: mv.mz };
+        } else {
+          if (aiDirectBuild(p2, chosen.x, chosen.z, chosen.idx) && p2.chatTimer <= 0) {
+            partnerSay(`${chosen.name}を建てたよ！`, 2.4);
+          }
+          return { mx: 0, mz: 0 };
+        }
+      }
+    }
+
+    // 7. RESOURCE GATHERING: Smartly balance Wood & Stone (chop what we need most!)
+    if (state.resources.length > 0) {
+      const needStone = state.stone < state.wood * 0.7;
+      let nearest = null, bestScore = 9999;
+      for (const res of state.resources) {
+        const d = Math.hypot(res.x - p2.x, res.z - p2.z);
+        let score = d;
+        if (needStone && res.type === 'rock') score -= 6;
+        if (!needStone && res.type === 'tree') score -= 4;
+        if (score < bestScore) { bestScore = score; nearest = res; }
+      }
+      if (nearest) {
+        const d = Math.hypot(nearest.x - p2.x, nearest.z - p2.z);
+        if (d < 3.0) {
+          p2.facing = Math.atan2(nearest.x - p2.x, nearest.z - p2.z);
+          tryAttackOrMine(p2);
+          return { mx: 0, mz: 0 };
+        }
+        const mv = aiMoveHelper(p2, nearest.x, nearest.z, dt);
+        return { mx: mv.mx, mz: mv.mz };
+      }
+    }
+
+    // Fallback: patrol near core
+    const mv = aiMoveHelper(p2, 3, 3, dt);
+    return { mx: mv.mx, mz: mv.mz };
+  }
+
+  // =========================================================
+  // 13. COLLISION & PLATFORM HELPERS
+  // =========================================================
+  function getSupportHeight(x, z, curY) {
+    let support = 0;
+    // Check current and adjacent cells overlapping player's footprint
+    const baseGx = Math.round(x / GRID_SIZE) * GRID_SIZE;
+    const baseGz = Math.round(z / GRID_SIZE) * GRID_SIZE;
+    for (let dx = -GRID_SIZE; dx <= GRID_SIZE; dx += GRID_SIZE) {
+      for (let dz = -GRID_SIZE; dz <= GRID_SIZE; dz += GRID_SIZE) {
+        const b = state.buildings.get(`${baseGx + dx},${baseGz + dz}`);
+        if (!b || (b.def.solid !== true && b.def.solid !== 'floor')) continue;
+        if (Math.abs(x - b.gx) <= GRID_SIZE * 0.58 && Math.abs(z - b.gz) <= GRID_SIZE * 0.58) {
+          if (curY >= b.topY - 0.65 && b.topY > support) {
+            support = b.topY;
+          }
+        }
+      }
+    }
+    return support;
+  }
+
+  function isBlockedFor(nx, nz, isEnemy, py = 0) {
+    if (Math.abs(nx) > MAP_HALF - 1.1 || Math.abs(nz) > MAP_HALF - 1.1) return true;
+    // Core crystal collision
+    if (Math.abs(nx) < 1.75 && Math.abs(nz) < 1.75) return true;
+
+    const gx = Math.round(nx / GRID_SIZE) * GRID_SIZE;
+    const gz = Math.round(nz / GRID_SIZE) * GRID_SIZE;
+    const b = state.buildings.get(`${gx},${gz}`);
+    if (b) {
+      if (b.def.solid === true) {
+        // Players jumping or standing at/above block top can move onto it!
+        if (!isEnemy && py >= b.topY - 0.65) return false;
+        return true;
+      }
+      if (b.def.solid === 'enemy' && isEnemy) return true;
+    }
+    return false;
+  }
+
+  // =========================================================
+  // 14. MAIN UPDATE LOOP
+  // =========================================================
+  function startNightPhase() {
+    state.phase = 'night';
+    state.isBloodMoon = (state.day % 3 === 0);
+    state.spawnQueue = 5 + state.day * 4 + (state.isBloodMoon ? 4 : 0);
+    state.spawnTimer = 0.6;
+    Sound.nightAlert();
+    if (state.isBloodMoon) {
+      spawnEnemy('blood_boss');
+      showToast(`🩸 ブラッドムーン発生！巨大ボス＆飛行モンスター襲来！`);
+      partnerSay('赤い月だ！巨大ボスが来たぞ！', 4.5);
+    } else {
+      const jumpHint = state.day >= 2 ? '（⚠️ジャンプ＆飛行モンスターに注意！）' : '';
+      showToast(`🌙 DAY ${state.day} の夜！ゾンビ ${state.spawnQueue}体 襲来！${jumpHint}`);
+      partnerSay('夜が来た！拠点を守ろう！', 3.5);
+    }
+    updateHud();
+  }
+
+  function startNextDay() {
+    state.day++;
+    state.phase = 'day';
+    state.isBloodMoon = false;
+    state.phaseTimer = DAY_DURATION;
+    state.wood += 6;
+    state.stone += 4;
+    state.gold += 5 + state.day * 2;
+    // Heal players slightly & revive downed
+    state.players.forEach(p => {
+      p.downed = false;
+      p.hp = Math.min(p.maxHp, p.hp + 40);
+      p.char.body.rotation.z = 0;
+    });
+    // Replenish some trees and rocks
+    if (state.resources.length < 16) {
+      spawnResourceNodes(6, 4);
+    }
+    Sound.dayClear();
+    showToast(`☀️ DAY ${state.day} の朝！ボーナス資材をゲット！`);
+    updateHud();
+  }
+
+  function triggerGameOver(reason) {
+    state.gameOver = true;
+    state.gameOverReason = reason;
+    document.getElementById('gameover-reason').textContent = reason;
+    document.getElementById('go-days').textContent = `DAY ${state.day}`;
+    document.getElementById('go-kills').textContent = state.kills;
+    document.getElementById('go-built').textContent = state.builtCount;
+    document.getElementById('overlay-gameover').classList.remove('hidden');
+  }
+
+  function updateParticles(dt) {
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const pt = state.particles[i];
+      pt.life -= dt;
+      pt.mesh.position.x += pt.vx * dt;
+      pt.mesh.position.y += pt.vy * dt;
+      pt.mesh.position.z += pt.vz * dt;
+      pt.vy -= 18 * dt;
+      if (pt.mesh.position.y < 0.12) { pt.mesh.position.y = 0.12; pt.vy *= -0.35; }
+      pt.mesh.rotation.x += pt.rotX * dt;
+      pt.mesh.rotation.z += pt.rotZ * dt;
+      pt.mesh.scale.setScalar(Math.max(0.01, pt.life * 1.4));
+      if (pt.life <= 0) {
+        worldGroup.remove(pt.mesh);
+        state.particles.splice(i, 1);
+      }
+    }
+
+  }
+
+  function updateGame(dt) {
+    // 1. Day / Night progression & sky interpolation
+    if (state.phase === 'day') {
+      state.phaseTimer -= dt;
+      if (state.phaseTimer <= 0) {
+        startNightPhase();
+      }
+      // Smooth sky color (dusk in last 10s)
+      const t = state.phaseTimer < 10 ? 1 - state.phaseTimer / 10 : 0;
+      scene.background.lerpColors(daySky, duskSky, t);
+      scene.fog.color.copy(scene.background);
+      dirLight.intensity = 0.95 - t * 0.35;
+      hemiLight.intensity = 0.72 - t * 0.25;
+    } else {
+      scene.background.lerp(state.isBloodMoon ? bloodSky : nightSky, Math.min(1, dt * 1.8));
+      scene.fog.color.copy(scene.background);
+      dirLight.intensity = THREE.MathUtils.lerp(dirLight.intensity, 0.32, dt * 1.8);
+      hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, 0.28, dt * 1.8);
+
+      if (state.spawnQueue > 0) {
+        state.spawnTimer -= dt;
+        if (state.spawnTimer <= 0) {
+          spawnEnemy();
+          state.spawnQueue--;
+          state.spawnTimer = Math.max(0.45, 1.8 - state.day * 0.12);
+        }
+      } else if (state.enemies.length === 0) {
+        startNextDay();
+      }
+    }
+
+    // Core crystal spin
+    coreCrystal.rotation.y += dt * 1.6;
+    coreCrystal.position.y = 2.7 + Math.sin(performance.now() * 0.003) * 0.2;
+
+
+
+    // 2. Update Players
+    const moveSpeed = 7.6 + (state.speedLv - 1) * 1.3;
+    state.players.forEach((p, idx) => {
+      p.attackCd = Math.max(0, p.attackCd - dt);
+      p.buildCd = Math.max(0, p.buildCd - dt);
+      p.swingTimer = Math.max(0, p.swingTimer - dt);
+
+      let mx = 0, mz = 0;
+      if (!p.downed) {
+        if (idx === 0) {
+          if (keys['KeyW'] || keys['key_w']) mz -= 1;
+          if (keys['KeyS'] || keys['key_s']) mz += 1;
+          if (keys['KeyA'] || keys['key_a']) mx -= 1;
+          if (keys['KeyD'] || keys['key_d']) mx += 1;
+          if (vjoy.active && (Math.abs(vjoy.dx) > 0.05 || Math.abs(vjoy.dy) > 0.05)) {
+            mx += vjoy.dx;
+            mz += vjoy.dy;
+          }
+        } else if (state.netRole === 'host' && state.netConnected) {
+          if (performance.now() - Net.inputAt < 600) {
+            mx = state.guestInput.mx;
+            mz = state.guestInput.mz;
+          }
+        } else if (!state.aiPartner) {
+          if (keys['ArrowUp'] || keys['key_arrowup']) mz -= 1;
+          if (keys['ArrowDown'] || keys['key_arrowdown']) mz += 1;
+          if (keys['ArrowLeft'] || keys['key_arrowleft']) mx -= 1;
+          if (keys['ArrowRight'] || keys['key_arrowright']) mx += 1;
+        } else {
+          const ai = updateAiPartner(p, dt);
+          mx = ai.mx; mz = ai.mz;
+        }
+      }
+
+      const len = Math.hypot(mx, mz);
+      p.isMoving = len > 0.05;
+      if (p.isMoving) {
+        mx /= len; mz /= len;
+        // Rotate player input by camera yaw (AI already outputs world-space vector)
+        if (idx === 0 || !state.aiPartner) {
+          const useYaw = (idx === 1 && state.netRole === 'host' && state.netConnected) ? state.guestInput.camYaw : state.camYaw;
+          const cosY = Math.cos(useYaw);
+          const sinY = Math.sin(useYaw);
+          const wx = mx * cosY + mz * sinY;
+          const wz = -mx * sinY + mz * cosY;
+          mx = wx; mz = wz;
+        }
+        p.facing = Math.atan2(mx, mz);
+        const nx = p.x + mx * moveSpeed * dt;
+        const nz = p.z + mz * moveSpeed * dt;
+        if (!isBlockedFor(nx, p.z, false, p.y)) p.x = nx;
+        if (!isBlockedFor(p.x, nz, false, p.y)) p.z = nz;
+      }
+
+      // Gravity & Roblox Jump physics (supports landing on 1-block and 2-block buildings!)
+      const floorY = getSupportHeight(p.x, p.z, p.y);
+      if (p.y > floorY || p.vy > 0) {
+        p.y += p.vy * dt;
+        p.vy -= 28 * dt;
+        const newFloor = getSupportHeight(p.x, p.z, p.y);
+        if (p.y <= newFloor && p.vy <= 0) {
+          p.y = newFloor;
+          p.vy = 0;
+        }
+      } else if (p.y < floorY) {
+        p.y = floorY;
+        p.vy = 0;
+      }
+
+      // Check Jump Pad super-bounce (~6 blocks high!)
+      const pgx = Math.round(p.x / GRID_SIZE) * GRID_SIZE;
+      const pgz = Math.round(p.z / GRID_SIZE) * GRID_SIZE;
+      const padB = state.buildings.get(`${pgx},${pgz}`);
+      if (padB && padB.id === 'pad' && p.y <= padB.topY + 0.35 && p.vy <= 2) {
+        p.vy = 29.5;
+        Sound.spring();
+        spawnParticles(new THREE.Vector3(padB.gx, 0.6, padB.gz), '#67e8f9', 8, 5);
+      }
+
+      // Apply transform & R6 Animation
+      p.char.root.position.set(p.x, p.y, p.z);
+      p.char.root.rotation.y = p.facing;
+
+      if (p.downed) {
+        p.char.body.rotation.z = Math.PI / 2;
+        p.char.body.position.y = 0.4;
+      } else {
+        p.char.body.rotation.z = 0;
+        p.char.body.position.y = 0;
+        const onGround = p.y <= getSupportHeight(p.x, p.z, p.y) + 0.08;
+        if (!onGround) {
+          // Jump pose (Roblox arms up)
+          p.char.leftArmPivot.rotation.x = -2.4;
+          p.char.rightArmPivot.rotation.x = -2.4;
+          p.char.leftLegPivot.rotation.x = 0.4;
+          p.char.rightLegPivot.rotation.x = -0.35;
+        } else if (p.isMoving) {
+          p.walkCycle += dt * 13;
+          const sw = Math.sin(p.walkCycle) * 0.85;
+          p.char.leftLegPivot.rotation.x = sw;
+          p.char.rightLegPivot.rotation.x = -sw;
+          p.char.leftArmPivot.rotation.x = -sw * 0.9;
+          p.char.rightArmPivot.rotation.x = sw * 0.9;
+        } else {
+          p.char.leftLegPivot.rotation.x *= 0.8;
+          p.char.rightLegPivot.rotation.x *= 0.8;
+          p.char.leftArmPivot.rotation.x *= 0.8;
+          p.char.rightArmPivot.rotation.x *= 0.8;
+        }
+        // Weapon / build swing override
+        if (p.swingTimer > 0) {
+          p.char.rightArmPivot.rotation.x = -2.2 + (0.25 - p.swingTimer) * 10;
+        }
+      }
+
+      // Placement ghost preview (shows 2nd floor height when aiming at a 1-level wall)
+      if (!p.downed && !(idx === 1 && (state.aiPartner || state.netRole === 'host'))) {
+        const { gx, gz } = getPlacementCell(p);
+        const def = BUILD_DEFS[p.selectedBuild];
+        const ex = state.buildings.get(`${gx},${gz}`);
+        p.ghost.visible = true;
+        if (ex && (ex.id === 'wood_wall' || ex.id === 'stone_wall') && ex.levels < 20 && ex.hp >= ex.maxHp) {
+          p.ghost.position.set(gx, ex.topY + ex.def.height / 2, gz);
+          p.ghost.scale.y = ex.def.height / 2;
+        } else if (def.id === 'floor') {
+          const fy = p.y >= 1.2 ? Math.max(0, p.y - def.height) : 2.2;
+          p.ghost.position.set(gx, fy + def.height / 2, gz);
+          p.ghost.scale.y = def.height / 2;
+        } else {
+          p.ghost.position.set(gx, def.height / 2, gz);
+          p.ghost.scale.y = def.height / 2;
+        }
+      } else {
+        p.ghost.visible = false;
+      }
+    });
+
+    // Co-op Revive check
+    const [p1, p2] = state.players;
+    if (p1.downed && p2.downed) {
+      triggerGameOver('二人とも倒れてしまった…！');
+      return;
+    }
+    [[p1, p2], [p2, p1]].forEach(([downP, helper]) => {
+      if (downP.downed && !helper.downed) {
+        if (Math.hypot(downP.x - helper.x, downP.z - helper.z) < 2.6) {
+          downP.reviveProgress += dt;
+          if (downP.reviveProgress >= 2.0) {
+            downP.downed = false;
+            downP.hp = 60;
+            downP.reviveProgress = 0;
+            Sound.dayClear();
+            showToast(`💚 ${helper.name} が ${downP.name} を助けた！`);
+            updateHud();
+          }
+        } else {
+          downP.reviveProgress = Math.max(0, downP.reviveProgress - dt);
+        }
+      }
+    });
+
+    // 3. Update Buildings (pop-in animation & Turrets)
+    state.buildings.forEach((b) => {
+      if (b.mesh.scale.x !== 1) {
+        b.mesh.scale.lerp(new THREE.Vector3(1, 1, 1), Math.min(1, dt * 12));
+      }
+      if (b.id === 'turret' && state.enemies.length > 0) {
+        b.fireCd -= dt;
+        let nearest = null, bestD = 14 + state.turretLv * 1.5;
+        for (const e of state.enemies) {
+          const d = Math.hypot(e.x - b.gx, e.z - b.gz);
+          if (d < bestD) { bestD = d; nearest = e; }
+        }
+        if (nearest && b.mesh.userData.turretHead) {
+          const ang = Math.atan2(nearest.x - b.gx, nearest.z - b.gz);
+          b.mesh.userData.turretHead.rotation.y = ang;
+          if (b.fireCd <= 0) {
+            b.fireCd = Math.max(0.32, 0.85 - (state.turretLv - 1) * 0.14);
+            Sound.laser();
+            const projMesh = new THREE.Mesh(
+              new THREE.BoxGeometry(0.28, 0.28, 0.65),
+              new THREE.MeshBasicMaterial({ color: '#fde047' })
+            );
+            projMesh.position.set(b.gx, 1.6, b.gz);
+            projMesh.rotation.y = ang;
+            worldGroup.add(projMesh);
+            const ty = nearest.y + 1.2 * nearest.scale;
+            const tdx = nearest.x - b.gx, tdy = ty - 1.6, tdz = nearest.z - b.gz;
+            const td3 = Math.hypot(tdx, tdy, tdz) || 1;
+            state.projectiles.push({
+              mesh: projMesh,
+              x: b.gx, y: 1.6, z: b.gz,
+              vx: (tdx / td3) * 26, vy: (tdy / td3) * 26, vz: (tdz / td3) * 26,
+              dmg: 14 + (state.turretLv - 1) * 8,
+              life: 1.15
+            });
+          }
+        }
+      }
+    });
+
+    // 4. Update 3D Projectiles (turrets + player bow/blaster)
+    for (let i = state.projectiles.length - 1; i >= 0; i--) {
+      const pr = state.projectiles[i];
+      pr.life -= dt;
+      pr.x += pr.vx * dt;
+      pr.y = (pr.y || 1.6) + (pr.vy || 0) * dt;
+      pr.z += pr.vz * dt;
+      pr.mesh.position.set(pr.x, pr.y, pr.z);
+      let hit = false;
+      for (let j = state.enemies.length - 1; j >= 0; j--) {
+        const e = state.enemies[j];
+        const hd = Math.hypot(e.x - pr.x, e.z - pr.z);
+        const vd = Math.abs((e.y + 1.2 * e.scale) - pr.y);
+        if (hd < 1.25 * e.scale && vd < 1.6 * e.scale) {
+          e.hp -= pr.dmg;
+          e.hitFlash = 0.1;
+          spawnParticles(new THREE.Vector3(e.x, e.y + 1.3, e.z), '#fde047', 4, 3.5);
+          if (e.hp <= 0) killEnemy(j);
+          hit = true;
+          break;
+        }
+      }
+      if (hit || pr.life <= 0) {
+        worldGroup.remove(pr.mesh);
+        state.projectiles.splice(i, 1);
+      }
+    }
+
+    // 5. Update Enemies (with level-based jumping over walls!)
+    for (let i = state.enemies.length - 1; i >= 0; i--) {
+      const e = state.enemies[i];
+      e.atkCd = Math.max(0, e.atkCd - dt);
+      e.slowTimer = Math.max(0, e.slowTimer - dt);
+      e.freezeTimer = Math.max(0, (e.freezeTimer || 0) - dt);
+      e.hitFlash = Math.max(0, e.hitFlash - dt);
+      e.jumpCd = Math.max(0, e.jumpCd - dt);
+
+      // Find target: nearby alive player (within 7.5 units) or Core (0,0)
+      let tx = 0, tz = 0, targetPlayer = null;
+      let bestP = 7.5;
+      for (const pl of state.players) {
+        if (pl.downed) continue;
+        const d = Math.hypot(pl.x - e.x, pl.z - e.z);
+        if (d < bestP) { bestP = d; targetPlayer = pl; }
+      }
+      if (targetPlayer) { tx = targetPlayer.x; tz = targetPlayer.z; }
+
+      const dx = tx - e.x;
+      const dz = tz - e.z;
+      const dist = Math.hypot(dx, dz) || 0.001;
+      const spd = e.speed * (e.freezeTimer > 0 ? 0.28 : (e.slowTimer > 0 ? 0.5 : 1));
+      const ang = Math.atan2(dx, dz);
+      e.char.root.rotation.y = ang;
+
+      // Enemy vertical physics (flying monsters hover & swoop over walls!)
+      const eFloor = getSupportHeight(e.x, e.z, e.y);
+      if (e.flying) {
+        const desiredY = targetPlayer ? (targetPlayer.y + 2.2) : (dist < 4 ? 2.4 : 5.4);
+        e.y = THREE.MathUtils.lerp(e.y, desiredY + Math.sin(performance.now() * 0.008 + i) * 0.5, dt * 3.2);
+      } else if (e.y > eFloor || e.vy > 0) {
+        e.y += e.vy * dt;
+        e.vy -= 28 * dt;
+        const nextFloor = getSupportHeight(e.x, e.z, e.y);
+        if (e.y <= nextFloor && e.vy <= 0) {
+          e.y = nextFloor;
+          e.vy = 0;
+        }
+      } else if (e.y < eFloor) {
+        e.y = eFloor;
+        e.vy = 0;
+      }
+
+      // Check traps under enemy (Spike, Bomb Mine, Ice Freeze!)
+      const egx = Math.round(e.x / GRID_SIZE) * GRID_SIZE;
+      const egz = Math.round(e.z / GRID_SIZE) * GRID_SIZE;
+      const underB = state.buildings.get(`${egx},${egz}`);
+      if (underB && e.y < 0.7) {
+        if (underB.id === 'spike') {
+          e.slowTimer = Math.max(e.slowTimer, 0.5);
+          e.hp -= 18 * dt;
+          if (e.hp <= 0) { killEnemy(i); continue; }
+        } else if (underB.id === 'ice') {
+          if (e.freezeTimer <= 0) Sound.freeze();
+          e.freezeTimer = 2.4;
+          e.slowTimer = 2.4;
+          e.jumpCd = Math.max(e.jumpCd, 2.2); // Frozen enemies can't jump!
+        } else if (underB.id === 'mine') {
+          // BOOM! Explode and damage all enemies in radius 5.2!
+          showExplosion(underB.gx, underB.gz);
+          if (state.netRole === 'host') Net.send({ t: 'fx', effect: 'boom', x: underB.gx, z: underB.gz });
+          const mx = underB.gx, mz = underB.gz;
+          worldGroup.remove(underB.mesh);
+          state.buildings.delete(`${mx},${mz}`);
+          for (let k = state.enemies.length - 1; k >= 0; k--) {
+            const oe = state.enemies[k];
+            const ed = Math.hypot(oe.x - mx, oe.z - mz);
+            if (ed < 5.4) {
+              oe.hp -= 115 + state.day * 15;
+              const bang = Math.atan2(oe.x - mx, oe.z - mz);
+              oe.x += Math.sin(bang) * 2.2;
+              oe.z += Math.cos(bang) * 2.2;
+              if (oe.hp <= 0) killEnemy(k);
+            }
+          }
+          continue;
+        }
+      }
+
+      const stepX = e.x + (dx / dist) * spd * dt;
+      const stepZ = e.z + (dz / dist) * spd * dt;
+
+      // Check building in path
+      const ngx = Math.round(stepX / GRID_SIZE) * GRID_SIZE;
+      const ngz = Math.round(stepZ / GRID_SIZE) * GRID_SIZE;
+      const frontB = state.buildings.get(`${ngx},${ngz}`);
+      const blockedByWall = !e.flying && frontB && (frontB.def.solid === true || frontB.def.solid === 'enemy') && (e.y < frontB.topY - 0.55);
+
+      if (blockedByWall) {
+        // High-level enemies attempt to jump over walls!
+        if (e.jumpPower > 0 && e.jumpCd <= 0 && e.y <= eFloor + 0.08) {
+          e.vy = e.jumpPower;
+          e.jumpCd = 1.6 + Math.random() * 0.9;
+          spawnParticles(new THREE.Vector3(e.x, e.y + 0.2, e.z), '#ffffff', 3, 2.5);
+        }
+        // Also attack building while in front of it
+        if (e.atkCd <= 0) {
+          e.atkCd = 0.9;
+          frontB.hp -= e.dmg;
+          Sound.hit();
+          spawnParticles(new THREE.Vector3(frontB.gx, Math.min(e.y + 1.2, frontB.topY), frontB.gz), frontB.def.color, 4, 3);
+          if (frontB.hp <= 0) {
+            worldGroup.remove(frontB.mesh);
+            state.buildings.delete(`${frontB.gx},${frontB.gz}`);
+            spawnParticles(new THREE.Vector3(frontB.gx, 1.0, frontB.gz), frontB.def.color, 10, 5);
+          }
+        }
+      } else if (targetPlayer && dist < 1.55 && Math.abs(targetPlayer.y - e.y) < 1.8) {
+        // Attack player
+        if (e.atkCd <= 0) {
+          e.atkCd = 0.95;
+          targetPlayer.hp = Math.max(0, targetPlayer.hp - e.dmg);
+          Sound.hit();
+          spawnParticles(new THREE.Vector3(targetPlayer.x, targetPlayer.y + 1.5, targetPlayer.z), '#ff5468', 5, 4);
+          if (targetPlayer.hp <= 0 && !targetPlayer.downed) {
+            targetPlayer.downed = true;
+            Sound.oof();
+            showToast(`⚠️ ${targetPlayer.name} がダウン！近づいて助けよう！`);
+          }
+          updateHud();
+        }
+      } else if (!targetPlayer && dist < 2.2) {
+        // Attack Core
+        if (e.atkCd <= 0) {
+          e.atkCd = 1.0;
+          state.coreHp = Math.max(0, state.coreHp - e.dmg);
+          Sound.hit();
+          spawnParticles(new THREE.Vector3(0, 2.2, 0), '#00e5ff', 6, 4.5);
+          updateHud();
+          if (state.coreHp <= 0) {
+            triggerGameOver('拠点のコアが破壊されてしまった…！');
+            return;
+          }
+        }
+      } else {
+        // Random aggressive hop when chasing elevated players on higher days
+        if (e.jumpPower > 0 && e.jumpCd <= 0 && e.y <= eFloor + 0.08 && targetPlayer && targetPlayer.y > e.y + 1.2) {
+          e.vy = e.jumpPower;
+          e.jumpCd = 1.5;
+        }
+        e.x = stepX;
+        e.z = stepZ;
+      }
+
+      e.char.root.position.set(e.x, e.y, e.z);
+      e.walkCycle += dt * (spd * 2.5);
+      const sw = Math.sin(e.walkCycle) * 0.75;
+      e.char.leftLegPivot.rotation.x = e.y > eFloor + 0.15 ? 0.5 : sw;
+      e.char.rightLegPivot.rotation.x = e.y > eFloor + 0.15 ? -0.4 : -sw;
+      e.char.body.rotation.z = Math.sin(e.walkCycle * 0.5) * 0.08;
+    }
+
+    // 6. Resource shake
+    state.resources.forEach(r => {
+      if (r.shake > 0) {
+        r.shake -= dt;
+        r.mesh.rotation.z = Math.sin(r.shake * 50) * 0.14;
+      } else {
+        r.mesh.rotation.z = 0;
+      }
+    });
+
+    // 6.5. Update 3D Drop Items (bounce on ground, spin, magnet-fly into players!)
+    for (let i = state.drops.length - 1; i >= 0; i--) {
+      const dr = state.drops[i];
+      dr.age += dt;
+      dr.mesh.rotation.y += dt * 3.4;
+
+      // Find closest alive player for magnetic pickup
+      let targetP = null, bestD = 6.2;
+      if (dr.age > 0.28) {
+        for (const pl of state.players) {
+          if (pl.downed) continue;
+          const d = Math.hypot(pl.x - dr.x, pl.z - dr.z);
+          if (d < bestD) { bestD = d; targetP = pl; }
+        }
+      }
+
+      if (targetP) {
+        // Pull smoothly into the player's body!
+        const pullSpeed = Math.min(26, 12 + (6.2 - bestD) * 3.2);
+        const dx = targetP.x - dr.x;
+        const dy = (targetP.y + 1.35) - dr.y;
+        const dz = targetP.z - dr.z;
+        const dist3 = Math.hypot(dx, dy, dz) || 0.001;
+        dr.x += (dx / dist3) * pullSpeed * dt;
+        dr.y += (dy / dist3) * pullSpeed * dt;
+        dr.z += (dz / dist3) * pullSpeed * dt;
+        if (dist3 < 0.85) {
+          state[dr.kind] += dr.amount;
+          showPickup(targetP.x, targetP.y, targetP.z, dr.kind, dr.amount);
+          if (state.netRole === 'host') Net.send({
+            t: 'fx', effect: 'pickup', x: targetP.x, y: targetP.y, z: targetP.z,
+            kind: dr.kind, amount: dr.amount
+          });
+          Sound.pickup();
+          worldGroup.remove(dr.mesh);
+          state.drops.splice(i, 1);
+          updateHud();
+          continue;
+        }
+      } else {
+        // Arc & bounce on the ground, then hover-bob
+        dr.x += dr.vx * dt;
+        dr.z += dr.vz * dt;
+        dr.vx *= Math.max(0, 1 - dt * 4.5);
+        dr.vz *= Math.max(0, 1 - dt * 4.5);
+        if (dr.y > 0.55 || dr.vy > 0) {
+          dr.y += dr.vy * dt;
+          dr.vy -= 22 * dt;
+          if (dr.y <= 0.55) {
+            dr.y = 0.55;
+            dr.vy = Math.abs(dr.vy) > 2.2 ? -dr.vy * 0.35 : 0;
+          }
+        }
+      }
+
+      const bob = (!targetP && dr.vy === 0) ? Math.sin(dr.age * 4.5 + dr.bobPhase) * 0.14 : 0;
+      dr.mesh.position.set(dr.x, dr.y + bob, dr.z);
+
+      // Despawn after 45s to keep performance clean
+      if (dr.age > 45) {
+        worldGroup.remove(dr.mesh);
+        state.drops.splice(i, 1);
+      }
+    }
+
+    updateParticles(dt);
+
+    // 8. Orbitable Multi-Mode Camera (見下ろし / 背後TPS / ワイド)
+    const camCfg = CAM_MODES[state.camMode];
+    let focusX, focusY, focusZ, dist;
+    if (camCfg.followSelf || state.aiPartner) {
+      focusX = p1.x;
+      focusY = p1.y + (camCfg.followSelf ? 2.1 : 1.0);
+      focusZ = p1.z;
+      dist = camCfg.dist;
+    } else {
+      focusX = (p1.x + p2.x) * 0.5;
+      focusY = 1.0;
+      focusZ = (p1.z + p2.z) * 0.5;
+      const sep = Math.hypot(p1.x - p2.x, p1.z - p2.z);
+      dist = THREE.MathUtils.clamp(camCfg.dist + sep * 0.55, camCfg.dist, 38);
+    }
+    const horiz = Math.cos(state.camPitch) * dist;
+    const vert = Math.sin(state.camPitch) * dist;
+    const targetCamPos = new THREE.Vector3(
+      focusX + Math.sin(state.camYaw) * horiz,
+      focusY + vert,
+      focusZ + Math.cos(state.camYaw) * horiz
+    );
+    camera.position.lerp(targetCamPos, Math.min(1, dt * 8));
+    camera.lookAt(focusX, focusY, focusZ);
+  }
+
+  // =========================================================
+  // 15. FLOATING LABELS & HUD UPDATES
+  // =========================================================
+  function updateFloatingLabels() {
+    const w = renderer.domElement.clientWidth;
+    const h = renderer.domElement.clientHeight;
+    const coreLbl = document.getElementById('core-float-label');
+    if (coreLbl) {
+      const cv = new THREE.Vector3(0, 4.4, 0);
+      cv.project(camera);
+      if (cv.z > 1) coreLbl.style.display = 'none';
+      else {
+        coreLbl.style.display = 'block';
+        coreLbl.style.left = `${(cv.x * 0.5 + 0.5) * w}px`;
+        coreLbl.style.top = `${(-cv.y * 0.5 + 0.5) * h}px`;
+      }
+    }
+    state.players.forEach(p => {
+      if (!p.labelEl) return;
+      const v = new THREE.Vector3(p.x, p.y + 3.45, p.z);
+      v.project(camera);
+      if (v.z > 1) { p.labelEl.style.display = 'none'; return; }
+      p.labelEl.style.display = 'block';
+      p.labelEl.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
+      p.labelEl.style.top = `${(-v.y * 0.5 + 0.5) * h}px`;
+      if (p.downed) {
+        const pct = Math.round((p.reviveProgress / 2) * 100);
+        p.labelEl.textContent = pct > 0 ? `💚 蘇生中 ${pct}%` : `🆘 助けて！`;
+      } else {
+        p.labelEl.textContent = p.id === 1 && state.aiPartner ? '🤖 相棒' : p.name;
+      }
+      if (p.chatEl) {
+        if (p.chatTimer > 0 && p.chatText) {
+          p.chatTimer -= 0.016;
+          p.chatEl.style.display = 'block';
+          p.chatEl.textContent = p.chatText;
+          p.chatEl.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
+          p.chatEl.style.top = `${(-v.y * 0.5 + 0.5) * h - 26}px`;
+        } else {
+          p.chatEl.style.display = 'none';
+        }
+      }
+    });
+  }
+
+  function selectBuildSlot(index) {
+    const me = state.players[state.netRole === 'guest' ? 1 : 0];
+    if (!me || !BUILD_DEFS[index]) return;
+    me.selectedBuild = index;
+    if (state.netRole === 'guest') Net.send({ t: 'act', a: 'slot', v: index });
+    renderBuildSlots();
+  }
+
+  function renderBuildSlots() {
+    const me = state.netRole === 'guest' ? state.players[1] : state.players[0];
+    const wrap = document.getElementById('p1-slots');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    const sel = me ? me.selectedBuild : 0;
+    const selDef = BUILD_DEFS[sel] || BUILD_DEFS[0];
+    const descEl = document.getElementById('item-desc-bar');
+    if (descEl) {
+      const c = [];
+      if (selDef.wood) c.push(`木${selDef.wood}`);
+      if (selDef.stone) c.push(`石${selDef.stone}`);
+      if (selDef.gold) c.push(`金${selDef.gold}`);
+      descEl.textContent = `${selDef.icon} ${selDef.name}（${c.join(' ')}）：${selDef.desc}`;
+    }
+    BUILD_DEFS.forEach((def, bIdx) => {
+      const btn = document.createElement('button');
+      btn.className = `slot-btn ${sel === bIdx ? 'active' : ''}`;
+      const costParts = [];
+      if (def.wood) costParts.push(`木${def.wood}`);
+      if (def.stone) costParts.push(`石${def.stone}`);
+      if (def.gold) costParts.push(`金${def.gold}`);
+      btn.innerHTML = `
+        <span class="slot-icon">${def.icon}</span>
+        <span class="slot-name">${def.name}</span>
+        <span class="slot-cost">${costParts.join(' ')}</span>
+      `;
+      btn.addEventListener('click', () => selectBuildSlot(bIdx));
+      wrap.appendChild(btn);
+    });
+  }
+
+  function updateHud() {
+    document.getElementById('res-wood').textContent = state.wood;
+    document.getElementById('res-stone').textContent = state.stone;
+    document.getElementById('res-gold').textContent = state.gold;
+    document.getElementById('res-kills').textContent = state.kills;
+    document.getElementById('hud-day').textContent = `DAY ${state.day}`;
+
+    const phaseEl = document.getElementById('hud-phase');
+    const timerEl = document.getElementById('hud-timer');
+    const skipBtn = document.getElementById('btn-skip-day');
+    if (state.phase === 'day') {
+      phaseEl.textContent = '☀️ ひる';
+      phaseEl.className = 'phase-badge phase-day';
+      const sec = Math.max(0, Math.ceil(state.phaseTimer));
+      timerEl.textContent = `0:${sec < 10 ? '0' : ''}${sec}`;
+      skipBtn.style.display = state.netRole === 'guest' ? 'none' : 'inline-flex';
+    } else {
+      phaseEl.textContent = state.isBloodMoon ? '🩸 ブラッドムーン' : '🌙 よる';
+      phaseEl.className = state.isBloodMoon ? 'phase-badge phase-blood' : 'phase-badge phase-night';
+      const enemyCount = state.netRole === 'guest' ? Net.guestEnemyMeshes.size : state.enemies.length;
+      timerEl.textContent = `残り ${enemyCount + state.spawnQueue}体`;
+      skipBtn.style.display = 'none';
+    }
+
+    const corePct = Math.max(0, (state.coreHp / state.coreMaxHp) * 100);
+    document.getElementById('core-hp-fill').style.width = `${corePct}%`;
+    document.getElementById('core-hp-text').textContent = `${Math.ceil(state.coreHp)}/${state.coreMaxHp}`;
+
+    if (state.players.length === 2) {
+      const [p1, p2] = state.netRole === 'guest' ? [state.players[1], state.players[0]] : state.players;
+      document.getElementById('p1-hp-fill').style.width = `${(p1.hp / p1.maxHp) * 100}%`;
+      document.getElementById('p1-hp-text').textContent = `${Math.ceil(p1.hp)}/${p1.maxHp}`;
+      document.getElementById('p1-status').textContent = p1.downed ? '🆘ダウン' : '';
+      document.getElementById('p1-weapon').textContent = `⚔️Lv${state.weaponLv}`;
+
+      document.getElementById('p2-hp-fill').style.width = `${(p2.hp / p2.maxHp) * 100}%`;
+      const orderLabels = { auto: 'おまかせ', gather: '🪵あつめる', defend: '🛡️まもる', follow: '🏃ついてくる' };
+      document.getElementById('p2-status').textContent = p2.downed ? '🆘ダウン' : (state.aiPartner ? orderLabels[state.aiOrder] : '2P操作');
+      document.getElementById('p2-name-label').textContent = state.aiPartner ? '相棒' : '2P';
+      const swBtn = document.getElementById('btn-switch-ai-pause');
+      if (swBtn) swBtn.textContent = state.aiPartner ? '🤖 相棒モード' : '⌨️ PC2人モード';
+      // Context-aware Attack/Mine button label
+      const nearRes = state.resources.some(r => Math.hypot(r.x - p1.x, r.z - p1.z) < 3.6);
+      const enemies = state.netRole === 'guest' ? Array.from(Net.guestEnemyMeshes.values(), e => e.root.position) : state.enemies;
+      const nearEnemy = enemies.some(e => Math.hypot(e.x - p1.x, e.z - p1.z) < 3.6);
+      const atkBtn = document.getElementById('btn-p1-atk');
+      if (atkBtn) {
+        atkBtn.innerHTML = (!nearEnemy && nearRes) ? '🪓<span>ほる</span>' : '⚔️<span>こうげき</span>';
+      }
+    }
+  }
+
+  function showPickup(x, y, z, kind, amount) {
+    const info = { wood: ['🪵 木', '#fcd34d'], stone: ['🪨 石', '#e2e8f0'], gold: ['🪙', '#fde047'] };
+    const [label, color] = info[kind];
+    spawnWorldPopup(x, y + 3, z, label + ' +' + amount, color);
+  }
+
+  function showExplosion(x, z) {
+    Sound.boom();
+    spawnParticles(new THREE.Vector3(x, 1, z), '#ff5468', 18, 9);
+    spawnParticles(new THREE.Vector3(x, 1.2, z), '#fde047', 14, 7.5);
+    spawnWorldPopup(x, 2.5, z, '💥 BOOM!!', '#ff5468');
+  }
+
+  function spawnWorldPopup(wx, wy, wz, text, color = '#ffe066') {
+    const w = renderer.domElement.clientWidth;
+    const h = renderer.domElement.clientHeight;
+    const v = new THREE.Vector3(wx, wy, wz);
+    v.project(camera);
+    if (v.z > 1) return;
+    const el = document.createElement('div');
+    el.className = 'gain-pop';
+    el.textContent = text;
+    el.style.color = color;
+    el.style.left = `${(v.x * 0.5 + 0.5) * w}px`;
+    el.style.top = `${(-v.y * 0.5 + 0.5) * h}px`;
+    document.getElementById('labels-layer').appendChild(el);
+    setTimeout(() => { if (el.parentNode) el.parentNode.removeChild(el); }, 900);
+  }
+
+  let toastTimeout = null;
+  function showToast(msg) {
+    const area = document.getElementById('toast-area');
+    area.innerHTML = `<div class="toast-msg">${msg}</div>`;
+    if (toastTimeout) clearTimeout(toastTimeout);
+    toastTimeout = setTimeout(() => { area.innerHTML = ''; }, 2800);
+  }
+
+  // =========================================================
+  // 16. UPGRADE SHOP
+  // =========================================================
+  function setSwordColor(level) {
+    const colors = ['#e2e8f0', '#38bdf8', '#a855f7', '#facc15', '#f43f5e'];
+    const color = colors[Math.min(level - 1, colors.length - 1)];
+    for (const p of state.players) p.char.weaponMesh?.material.color.set(color);
+  }
+
+  function shopUpgrades() {
+    return [
+      {
+        title: `⚔️ ブロックスワード強化 (Lv${state.weaponLv}→${state.weaponLv + 1})`,
+        desc: '2人の攻撃力を大幅アップ！強いモンスターもサクサク撃破。',
+        cost: 8 + state.weaponLv * 6,
+        action: () => {
+          state.weaponLv++;
+          setSwordColor(state.weaponLv);
+        }
+      },
+      {
+        title: `🏹 遠距離ブラスター強化 (Lv${state.bowLv}→${state.bowLv + 1})`,
+        desc: '高台からの狙撃＆飛行モンスター迎撃の威力と弾速がアップ！',
+        cost: 8 + state.bowLv * 6,
+        action: () => { state.bowLv++; }
+      },
+      {
+        title: `👟 ブロックブーツ強化 (Lv${state.speedLv}→${state.speedLv + 1})`,
+        desc: '2人の移動スピードがアップ！建築も回避もスムーズに。',
+        cost: 7 + state.speedLv * 5,
+        action: () => { state.speedLv++; }
+      },
+      {
+        title: `🔫 タレット強化 (Lv${state.turretLv}→${state.turretLv + 1})`,
+        desc: 'すべてのタレットの連射速度・威力・射程がアップ！',
+        cost: 10 + state.turretLv * 6,
+        action: () => { state.turretLv++; }
+      },
+      {
+        title: `💎 コア＆2人のHP全回復`,
+        desc: '拠点コアのHPを+200回復＆2人のHPを全回復する！',
+        cost: 8,
+        action: () => {
+          state.coreHp = Math.min(state.coreMaxHp, state.coreHp + 200);
+          state.players.forEach(p => { p.hp = p.maxHp; p.downed = false; });
+        }
+      }
+    ];
+
+  }
+
+  function avatarAction(p, action, value) {
+    const avatar = getAvatar(p);
+    if (action === 'color') {
+      if (!Number.isInteger(value) || !AVATAR_COLORS[value]) return false;
+      avatar.avatarColorIdx = value;
+      Sound.buy();
+    } else {
+      const acc = AVATAR_ACCESSORIES.find(item => item.id === value);
+      if (!acc) return false;
+      const owned = avatar.ownedAcc.includes(acc.id);
+      if (!owned) {
+        if (state.gold < acc.cost) return false;
+        state.gold -= acc.cost;
+        avatar.ownedAcc.push(acc.id);
+        Sound.buy();
+      } else Sound.build();
+      if (acc.id === 'jetpack') avatar.equippedJetpack = !avatar.equippedJetpack;
+      else avatar.equippedHat = avatar.equippedHat === acc.id ? null : acc.id;
+    }
+    applyPlayerAvatar(p);
+    updateHud();
+    return true;
+  }
+
+  function buyUpgrade(index) {
+    const item = Number.isInteger(index) && shopUpgrades()[index];
+    if (!item || state.gold < item.cost) return false;
+    state.gold -= item.cost;
+    item.action();
+    Sound.buy();
+    updateHud();
+    return true;
+  }
+
+  function refreshOpenShop() {
+    if (!document.getElementById('overlay-shop').classList.contains('hidden')) renderShop();
+  }
+
+  function submitShop(action, value) {
+    if (state.netRole === 'guest') {
+      Net.send({ t: 'shop', action, value });
+      return;
+    }
+    if (action === 'upgrade') {
+      if (!buyUpgrade(value)) return;
+      showToast('✨ パワーアップ！');
+    } else if (!avatarAction(state.players[0], action, value)) return;
+    renderShop();
+  }
+
+  function renderShop() {
+    const avatar = getAvatar(state.players[state.netRole === 'guest' ? 1 : 0]);
+    const list = document.getElementById('shop-list');
+    const colorArea = document.getElementById('avatar-color-area');
+    document.getElementById('tab-upgrade').classList.toggle('active', state.shopTab === 'upgrade');
+    document.getElementById('tab-avatar').classList.toggle('active', state.shopTab === 'avatar');
+
+    if (state.shopTab === 'avatar') {
+      colorArea.style.display = 'block';
+      const colorRow = document.getElementById('color-row');
+      colorRow.innerHTML = '';
+      AVATAR_COLORS.forEach((c, idx) => {
+        const dot = document.createElement('button');
+        dot.type = 'button';
+        dot.className = `color-dot ${avatar.avatarColorIdx === idx ? 'active' : ''}`;
+        dot.style.background = c.torso;
+        dot.title = c.name;
+        dot.addEventListener('click', () => submitShop('color', idx));
+        colorRow.appendChild(dot);
+      });
+
+      list.innerHTML = '';
+      AVATAR_ACCESSORIES.forEach(acc => {
+        const owned = avatar.ownedAcc.includes(acc.id);
+        const equipped = (acc.id === 'jetpack') ? avatar.equippedJetpack : (avatar.equippedHat === acc.id);
+        const canBuy = state.gold >= acc.cost;
+        const card = document.createElement('div');
+        card.className = 'shop-item';
+        let btnLabel = `🪙 ${acc.cost} コインで購入`;
+        let btnClass = canBuy ? 'btn-amber' : 'btn-slate';
+        if (owned) {
+          btnLabel = equipped ? '✅ 装着中（はずす）' : '👕 装着する';
+          btnClass = equipped ? 'btn-green' : 'btn-blue';
+        }
+        card.innerHTML = `
+          <div>
+            <div class="shop-title">${acc.name}</div>
+            <div class="shop-desc">${acc.desc}</div>
+          </div>
+          <button class="rbx-btn ${btnClass}" style="padding:7px 10px; font-size:12px;" ${(!owned && !canBuy) ? 'disabled' : ''}>
+            ${btnLabel}
+          </button>
+        `;
+        card.querySelector('button').addEventListener('click', () => submitShop('accessory', acc.id));
+        list.appendChild(card);
+      });
+      return;
+    }
+
+    colorArea.style.display = 'none';
+    const items = shopUpgrades();
+
+    list.innerHTML = '';
+    items.forEach((it, index) => {
+      const card = document.createElement('div');
+      card.className = 'shop-item';
+      const canBuy = state.gold >= it.cost;
+      card.innerHTML = `
+        <div>
+          <div class="shop-title">${it.title}</div>
+          <div class="shop-desc">${it.desc}</div>
+        </div>
+        <button class="rbx-btn ${canBuy ? 'btn-amber' : 'btn-slate'}" style="padding:7px 10px; font-size:12px;" ${canBuy ? '' : 'disabled'}>
+          🪙 ${it.cost} コインで購入
+        </button>
+      `;
+      card.querySelector('button').addEventListener('click', () => submitShop('upgrade', index));
+      list.appendChild(card);
+    });
+  }
+
+  function openShop() {
+    if (!state.started || state.gameOver) return;
+    state.paused = true;
+    clearMoveInput();
+    renderShop();
+    document.getElementById('overlay-shop').classList.remove('hidden');
+  }
+  function closeShop() {
+    document.getElementById('overlay-shop').classList.add('hidden');
+    state.paused = false;
+  }
+
+  function togglePause() {
+    state.paused = !state.paused;
+    if (state.paused) clearMoveInput();
+    document.getElementById('overlay-pause').classList.toggle('hidden', !state.paused);
+  }
+
+  // =========================================================
+  // 17. RESET & START GAME
+  // =========================================================
+  function resetWorld() {
+    while (worldGroup.children.length > 0) {
+      worldGroup.remove(worldGroup.children[0]);
+    }
+    state.players.forEach(p => { if (p.ghost) scene.remove(p.ghost); });
+
+    state.day = 1;
+    state.phase = 'day';
+    state.phaseTimer = DAY_DURATION;
+    state.wood = 20;
+    state.stone = 12;
+    state.gold = 10;
+    state.kills = 0;
+    state.builtCount = 0;
+    state.coreHp = 500;
+    state.coreMaxHp = 500;
+    state.weaponLv = 1;
+    state.bowLv = 1;
+    state.speedLv = 1;
+    state.turretLv = 1;
+    state.aiOrder = 'auto';
+    state.isBloodMoon = false;
+    state.buildings.clear();
+    state.resources = [];
+    state.enemies = [];
+    state.projectiles = [];
+    state.particles = [];
+    state.drops = [];
+    state.spawnQueue = 0;
+    state.gameOver = false;
+    state.gameOverReason = '';
+    state.guestInput = { mx: 0, mz: 0, camYaw: 0 };
+    clearMoveInput();
+    state.paused = false;
+
+    createPlayers();
+    if (state.netRole !== 'guest') spawnResourceNodes(14, 10);
+    renderBuildSlots();
+    updateHud();
+  }
+
+  // UI Button Listeners
+  function selectTitleMode(mode) {
+    ['mode-ai', 'mode-online', 'mode-2p'].forEach(id => {
+      document.getElementById(id).classList.toggle('selected', id === mode);
+    });
+    const onlinePanel = document.getElementById('online-panel');
+    const startBtn = document.getElementById('btn-start-game');
+    if (mode === 'mode-online') {
+      onlinePanel.classList.add('visible');
+      startBtn.style.display = 'none';
+      state.aiPartner = false;
+    } else {
+      onlinePanel.classList.remove('visible');
+      startBtn.style.display = 'inline-flex';
+      state.aiPartner = (mode === 'mode-ai');
+      Net.cleanup();
+    }
+  }
+  document.getElementById('mode-ai').addEventListener('click', () => selectTitleMode('mode-ai'));
+  document.getElementById('mode-online').addEventListener('click', () => selectTitleMode('mode-online'));
+  document.getElementById('mode-2p').addEventListener('click', () => selectTitleMode('mode-2p'));
+  document.getElementById('btn-host-room').addEventListener('click', () => { Sound.init(); Net.hostRoom(); });
+  document.getElementById('btn-join-room').addEventListener('click', () => {
+    Sound.init();
+    Net.joinRoom(document.getElementById('input-room-code').value);
+  });
+
+  document.getElementById('btn-start-game').addEventListener('click', () => {
+    Sound.init();
+    document.getElementById('overlay-title').classList.add('hidden');
+    state.started = true;
+    resetWorld();
+    canvas.focus();
+    Sound.dayClear();
+    showToast('☀️ DAY 1 スタート！画面ドラッグ（またはWASD）で移動しよう！');
+  });
+
+  document.getElementById('btn-skip-day').addEventListener('click', () => {
+    Sound.init();
+    if (state.started && state.netRole !== 'guest' && state.phase === 'day') {
+      document.getElementById('overlay-pause').classList.add('hidden');
+      state.paused = false;
+      state.phaseTimer = 0.05;
+    }
+  });
+
+  document.getElementById('btn-shop').addEventListener('click', () => { Sound.init(); openShop(); });
+
+  // Tap partner chip to cycle partner order cleanly (no extra buttons!)
+  const orderCycle = ['auto', 'gather', 'defend', 'follow'];
+  const orderReplies = {
+    gather: '了解！木と石を集めるよ！',
+    defend: 'まかせて！拠点を守るね！',
+    follow: 'オッケー！後ろについていくよ！',
+    auto:   'おまかせで動くね！'
+  };
+  document.getElementById('partner-chip').addEventListener('click', () => {
+    Sound.init();
+    if (!state.aiPartner) return;
+    const nextIdx = (orderCycle.indexOf(state.aiOrder) + 1) % orderCycle.length;
+    state.aiOrder = orderCycle[nextIdx];
+    partnerSay(orderReplies[state.aiOrder], 3.2);
+    updateHud();
+  });
+  document.getElementById('btn-close-shop').addEventListener('click', closeShop);
+  document.getElementById('tab-upgrade').addEventListener('click', () => { state.shopTab = 'upgrade'; renderShop(); });
+  document.getElementById('tab-avatar').addEventListener('click', () => { state.shopTab = 'avatar'; renderShop(); });
+
+  function cycleCameraMode() {
+    state.camMode = (state.camMode + 1) % CAM_MODES.length;
+    const cfg = CAM_MODES[state.camMode];
+    state.camPitch = cfg.defaultPitch;
+    document.getElementById('btn-cam-mode').textContent = `視点：${cfg.label}`;
+    showToast(`${cfg.label} に切り替えたよ！`);
+  }
+  document.getElementById('btn-cam-mode').addEventListener('click', () => {
+    Sound.init();
+    cycleCameraMode();
+  });
+
+
+
+
+
+  document.getElementById('btn-mute').addEventListener('click', () => {
+    Sound.init();
+    Sound.muted = !Sound.muted;
+    document.getElementById('btn-mute').textContent = Sound.muted ? '🔇 おと OFF' : '🔊 おと ON';
+  });
+
+  document.getElementById('btn-pause').addEventListener('click', () => {
+    if (state.started && !state.gameOver) togglePause();
+  });
+  document.getElementById('btn-resume').addEventListener('click', togglePause);
+  document.getElementById('btn-switch-ai-pause').addEventListener('click', () => {
+    if (state.netRole !== 'none') return;
+    state.aiPartner = !state.aiPartner;
+    updateHud();
+    showToast(state.aiPartner ? '🤖 2P: AI相棒モード' : '👥 2P: ふたりプレイ');
+  });
+  function restartGame() {
+    if (state.netRole === 'guest') return;
+    if (state.netRole === 'host') {
+      Net.startOnline('host');
+      Net.send({ t: 'start' });
+      Net.hostTick(0.06);
+    } else {
+      document.getElementById('overlay-pause').classList.add('hidden');
+      document.getElementById('overlay-gameover').classList.add('hidden');
+      resetWorld();
+    }
+  }
+  document.getElementById('btn-restart-pause').addEventListener('click', restartGame);
+  document.getElementById('btn-retry').addEventListener('click', restartGame);
+
+
+  // =========================================================
+  // 17.5. ONLINE 2P MULTIPLAYER (PeerJS WebRTC P2P)
+  // =========================================================
+  const lobby = Object.fromEntries(
+    ['online-status', 'room-invite', 'input-room-code', 'btn-host-room', 'btn-join-room',
+      'btn-copy-invite', 'btn-approve-guest', 'btn-decline-guest', 'btn-cancel-room']
+      .map(id => [id, document.getElementById(id)])
+  );
+  function setOnlineControls() {
+    const online = state.netRole !== 'none';
+    const guest = state.netRole === 'guest';
+    document.getElementById('btn-switch-ai-pause').hidden = online;
+    document.getElementById('btn-leave-room').hidden = !online;
+    document.getElementById('btn-gameover-leave').hidden = !online;
+    document.getElementById('btn-restart-pause').hidden = guest;
+    document.getElementById('btn-retry').hidden = guest;
+    document.getElementById('guest-retry-note').hidden = !guest;
+  }
+
+  const Net = {
+    peer: null,
+    conn: null,
+    key: '',
+    pin: '',
+    waiting: null,
+    timeout: 0,
+    inputAt: 0,
+    syncAccum: 0,
+    guestEnemyMeshes: new Map(),
+    guestResMeshes: new Map(),
+    guestDropMeshes: new Map(),
+
+    cleanup() {
+      const { peer, conn } = this;
+      this.peer = this.conn = this.waiting = null;
+      clearTimeout(this.timeout);
+      this.key = this.pin = '';
+      this.syncAccum = 0;
+      state.netRole = 'none';
+      state.netConnected = false;
+      conn?.close();
+      peer?.destroy();
+      this.renderLobby();
+      setOnlineControls();
+    },
+
+    renderLobby() {
+      const busy = !!this.peer;
+      const hosting = !!this.key;
+      lobby['btn-host-room'].disabled = busy;
+      lobby['btn-join-room'].disabled = busy;
+      lobby['room-invite'].readOnly = busy;
+      lobby['input-room-code'].readOnly = busy;
+      lobby['btn-copy-invite'].hidden = !hosting || !/^https?:$/.test(location.protocol);
+      lobby['btn-cancel-room'].hidden = !busy;
+      lobby['btn-approve-guest'].hidden = !this.waiting;
+      lobby['btn-decline-guest'].hidden = !this.waiting;
+    },
+
+    setStatus(message) {
+      lobby['online-status'].textContent = message;
+    },
+
+    backToLobby(message) {
+      this.cleanup();
+      state.started = false;
+      state.aiPartner = false;
+      for (const id of ['overlay-pause', 'overlay-shop', 'overlay-gameover']) {
+        document.getElementById(id).classList.add('hidden');
+      }
+      const url = new URL(location.href);
+      if (url.hash.startsWith('#room=')) {
+        url.hash = '';
+        history.replaceState(null, '', url);
+      }
+      lobby['room-invite'].value = '';
+      lobby['input-room-code'].value = '';
+      selectTitleMode('mode-online');
+      resetWorld();
+      document.getElementById('overlay-title').classList.remove('hidden');
+      this.setStatus(message);
+    },
+
+    fail(message) {
+      if (state.started) this.backToLobby(message);
+      else {
+        const hosting = !!this.key;
+        this.cleanup();
+        if (hosting) lobby['room-invite'].value = '';
+        this.setStatus(message);
+      }
+    },
+
+    beginPeer(id, onOpen) {
+      if (typeof Peer === 'undefined' || typeof RTCPeerConnection === 'undefined') {
+        this.fail('通信を使えません。インターネットに接続し、Chrome・Edge・Safariで開いてね。');
+        return;
+      }
+      try {
+        const peer = id ? new Peer(id) : new Peer();
+        this.peer = peer;
+        this.renderLobby();
+        this.timeout = setTimeout(() => {
+          if (this.peer === peer) this.fail('接続の準備に時間がかかっています。通信を確認して、もう一度試してね。');
+        }, 20000);
+        peer.on('open', () => {
+          if (this.peer !== peer) return;
+          clearTimeout(this.timeout);
+          onOpen(peer);
+        });
+        peer.on('error', (error) => {
+          if (this.peer !== peer || state.netConnected) return;
+          this.fail(error.type === 'peer-unavailable'
+            ? '部屋が見つかりません。1Pが部屋を開いているか、招待キーを確認してね。'
+            : '通信に接続できません。インターネットを確認して、もう一度試してね。');
+        });
+        peer.on('disconnected', () => {
+          if (this.peer === peer && !state.netConnected) this.fail('通信サービスとの接続が切れました。部屋を作り直してね。');
+        });
+      } catch (_) {
+        this.fail('通信を開始できません。このファイルを対応ブラウザーで開いてね。');
+      }
+    },
+
+    hostRoom() {
+      if (this.peer) return;
+      const random = crypto.getRandomValues(new Uint8Array(16));
+      const key = Array.from(random, n => n.toString(16).padStart(2, '0')).join('');
+      const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
+      this.setStatus('へやを作成中…');
+      this.beginPeer('bloxduo-private-' + key, (peer) => {
+        this.key = key;
+        this.pin = pin;
+        lobby['room-invite'].value = key;
+        this.renderLobby();
+        this.showHostInvite();
+        peer.on('connection', conn => this.receiveJoin(peer, conn));
+      });
+    },
+
+    showHostInvite() {
+      this.setStatus('合言葉 ' + this.pin + '  ／  招待リンク（または招待キー）と合言葉を2Pに渡してね。');
+    },
+
+    async copyInvite() {
+      if (!this.key) return;
+      const url = new URL(location.href);
+      url.hash = 'room=' + this.key;
+      try {
+        await navigator.clipboard.writeText(url.href);
+        this.setStatus('招待リンクをコピーしました。合言葉は ' + this.pin + ' です。');
+      } catch (_) {
+        window.prompt('招待リンクをコピーしてね。合言葉は ' + this.pin + ' です。', url.href);
+      }
+    },
+
+    receiveJoin(peer, conn) {
+      if (this.peer !== peer || this.conn) {
+        const closeTimer = setTimeout(() => conn.close(), 2500);
+        conn.on('open', () => {
+          clearTimeout(closeTimer);
+          conn.send({ t: 'rejected', reason: 'full' });
+          setTimeout(() => conn.close(), 500);
+        });
+        return;
+      }
+      this.conn = conn;
+      this.timeout = setTimeout(() => this.rejectGuest(conn, 'timeout'), 30000);
+      conn.on('data', msg => {
+        if (this.conn !== conn) return;
+        if (state.netConnected) {
+          this.onHostReceive(msg);
+          return;
+        }
+        if (this.waiting) return;
+        if (msg?.t !== 'join' || msg.pin !== this.pin) {
+          this.rejectGuest(conn, 'pin');
+          return;
+        }
+        this.waiting = conn;
+        this.renderLobby();
+        this.setStatus('参加リクエストが届いたよ。いっしょに遊ぶ相手か確認してね。');
+      });
+      conn.on('close', () => this.hostConnectionEnded(conn));
+      conn.on('error', () => this.hostConnectionEnded(conn));
+    },
+
+    hostConnectionEnded(conn) {
+      if (this.conn !== conn) return;
+      if (state.started) this.backToLobby('2Pとの接続が切れました。もう一度遊ぶときは、新しい部屋を作ってね。');
+      else this.rejectGuest(conn);
+    },
+
+    rejectGuest(conn, reason) {
+      if (this.conn !== conn) return;
+      clearTimeout(this.timeout);
+      this.waiting = this.conn = null;
+      if (conn.open && reason) {
+        conn.send({ t: 'rejected', reason });
+        setTimeout(() => conn.close(), 500);
+      } else conn.close();
+      this.renderLobby();
+      this.showHostInvite();
+    },
+
+    approve() {
+      if (!this.waiting || this.waiting !== this.conn || !this.conn.open) return;
+      this.waiting = null;
+      clearTimeout(this.timeout);
+      this.startOnline('host');
+      this.send({ t: 'start' });
+      this.hostTick(0.06);
+    },
+
+    joinRoom(codeRaw) {
+      if (this.peer) return;
+      const key = lobby['room-invite'].value.trim().toLowerCase();
+      const pin = codeRaw.trim().replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10));
+      if (!/^[0-9a-f]{32}$/.test(key) || !/^[0-9]{4}$/.test(pin)) {
+        this.setStatus('招待リンクを開くか招待キーを貼り付け、4桁の合言葉を入れてね。');
+        return;
+      }
+      this.setStatus('へやに接続中…');
+      this.beginPeer(null, (peer) => {
+        const conn = peer.connect('bloxduo-private-' + key, { reliable: true });
+        this.conn = conn;
+        this.timeout = setTimeout(() => {
+          if (this.conn === conn) this.fail('接続できませんでした。1Pの承認と通信を確認してね。');
+        }, 35000);
+        conn.on('open', () => {
+          if (this.conn !== conn) return;
+          this.setStatus('1Pが参加を許可するまで待ってね。');
+          this.send({ t: 'join', pin });
+        });
+        conn.on('data', msg => {
+          if (this.conn !== conn) return;
+          if (msg?.t === 'start') {
+            clearTimeout(this.timeout);
+            this.startOnline('guest');
+          } else if (msg?.t === 'rejected') {
+            const messages = {
+              pin: '合言葉がちがいます。4桁をもう一度確認してね。',
+              full: 'この部屋は満員です。',
+              declined: '1Pが参加を取り消しました。'
+            };
+            this.fail(messages[msg.reason] || '参加できませんでした。1Pに確認してね。');
+          } else if (state.netConnected) this.onGuestReceive(msg);
+        });
+        const lost = () => {
+          if (this.conn === conn) this.fail('1Pとの接続が切れました。新しい招待で入り直してね。');
+        };
+        conn.on('close', lost);
+        conn.on('error', lost);
+      });
+    },
+
+    startOnline(role) {
+      state.netRole = role;
+      state.netConnected = true;
+      state.aiPartner = false;
+      state.started = true;
+      this.syncAccum = 0;
+      this.hostPaused = false;
+      this.inputAt = performance.now();
+      this.guestEnemyMeshes.clear();
+      this.guestResMeshes.clear();
+      this.guestDropMeshes.clear();
+      for (const id of ['overlay-title', 'overlay-pause', 'overlay-shop', 'overlay-gameover']) {
+        document.getElementById(id).classList.add('hidden');
+      }
+      resetWorld();
+      setOnlineControls();
+      canvas.focus();
+      Sound.dayClear();
+    },
+
+    send(msg) {
+      if (this.conn && this.conn.open) {
+        try { this.conn.send(msg); } catch (_) {}
+      }
+    },
+
+    onHostReceive(msg) {
+      if (!msg || !state.players[1] || state.gameOver) return;
+      const p2 = state.players[1];
+      if (msg.t === 'in') {
+        const axis = value => Number.isFinite(value) ? Math.max(-1, Math.min(1, value)) : 0;
+        state.guestInput = {
+          mx: axis(msg.mx), mz: axis(msg.mz),
+          camYaw: Number.isFinite(msg.yaw) ? msg.yaw % (2 * Math.PI) : 0
+        };
+        this.inputAt = performance.now();
+      } else if (msg.t === 'shop') {
+        const success = msg.action === 'upgrade' ? buyUpgrade(msg.value)
+          : (msg.action === 'color' || msg.action === 'accessory') && avatarAction(p2, msg.action, msg.value);
+        if (success) {
+          this.send({ t: 'fx', effect: 'buy' });
+          refreshOpenShop();
+        }
+      } else if (msg.t === 'act') {
+        if (msg.a === 'slot') {
+          if (Number.isInteger(msg.v) && BUILD_DEFS[msg.v]) p2.selectedBuild = msg.v;
+          return;
+        }
+        if (state.paused) return;
+        if (msg.a === 'jump') tryJump(p2);
+        else if (msg.a === 'attack') tryAttackOrMine(p2);
+        else if (msg.a === 'build') tryBuildOrRepair(p2);
+        else if (msg.a === 'demolish') tryDemolish(p2);
+      }
+    },
+
+    hostTick(dt) {
+      if (state.netRole !== 'host' || !state.netConnected) return;
+      this.syncAccum += dt;
+      if (this.syncAccum < 0.055) return;
+      this.syncAccum = 0;
+
+      const bList = [];
+      state.buildings.forEach((b) => {
+        bList.push([b.id, b.gx, b.gz, b.levels || 1, b.baseY || 0, Math.ceil(b.hp), b.maxHp]);
+      });
+      const eList = state.enemies.map((e, idx) => [idx, e.kind, +e.x.toFixed(2), +e.y.toFixed(2), +e.z.toFixed(2), +e.char.root.rotation.y.toFixed(2), e.scale]);
+      const dList = state.drops.map((d, idx) => [idx, d.kind, +d.x.toFixed(2), +d.y.toFixed(2), +d.z.toFixed(2)]);
+
+      this.send({
+        t: 'snap',
+        over: state.gameOverReason, built: state.builtCount, queue: state.spawnQueue, paused: state.paused,
+        day: state.day, phase: state.phase, timer: Math.ceil(state.phaseTimer), blood: state.isBloodMoon,
+        wood: state.wood, stone: state.stone, gold: state.gold, kills: state.kills,
+        coreHp: Math.ceil(state.coreHp), coreMaxHp: state.coreMaxHp,
+        wLv: state.weaponLv, bLv: state.bowLv, sLv: state.speedLv, tLv: state.turretLv,
+        r: state.resources.map(r => [r.type, r.x, r.z, r.hp, +r.mesh.rotation.z.toFixed(2)]),
+        ps: state.players.map(p => ({
+          x: +p.x.toFixed(2), y: +p.y.toFixed(2), z: +p.z.toFixed(2),
+          f: +p.facing.toFixed(2), hp: Math.ceil(p.hp), maxHp: p.maxHp,
+          dn: p.downed, mv: p.isMoving, sw: p.swingTimer > 0, rev: p.reviveProgress,
+          av: [getAvatar(p).avatarColorIdx, getAvatar(p).equippedHat, getAvatar(p).equippedJetpack, getAvatar(p).ownedAcc]
+        })),
+        b: bList, e: eList, d: dList
+      });
+    },
+
+    guestTick(dt) {
+      if (state.netRole !== 'guest' || !state.netConnected) return;
+      let mx = 0, mz = 0;
+      if (keys['KeyW'] || keys['key_w'] || keys['ArrowUp']) mz -= 1;
+      if (keys['KeyS'] || keys['key_s'] || keys['ArrowDown']) mz += 1;
+      if (keys['KeyA'] || keys['key_a'] || keys['ArrowLeft']) mx -= 1;
+      if (keys['KeyD'] || keys['key_d'] || keys['ArrowRight']) mx += 1;
+      if (vjoy.active && (Math.abs(vjoy.dx) > 0.05 || Math.abs(vjoy.dy) > 0.05)) {
+        mx += vjoy.dx; mz += vjoy.dy;
+      }
+      this.syncAccum += dt;
+      if (this.syncAccum >= 0.05) {
+        this.syncAccum = 0;
+        if (state.paused || this.hostPaused) mx = mz = 0;
+        this.send({ t: 'in', mx: +mx.toFixed(2), mz: +mz.toFixed(2), yaw: +state.camYaw.toFixed(3) });
+      }
+      const p2 = state.players[1];
+      if (p2) {
+        const camCfg = CAM_MODES[state.camMode];
+        const dist = camCfg.dist;
+        const horiz = Math.cos(state.camPitch) * dist;
+        const vert = Math.sin(state.camPitch) * dist;
+        const focusY = p2.y + (camCfg.followSelf ? 2.1 : 1.0);
+        camera.position.lerp(new THREE.Vector3(
+          p2.x + Math.sin(state.camYaw) * horiz,
+          focusY + vert,
+          p2.z + Math.cos(state.camYaw) * horiz
+        ), Math.min(1, dt * 8));
+        camera.lookAt(p2.x, focusY, p2.z);
+        const { gx, gz } = getPlacementCell(p2);
+        const def = BUILD_DEFS[p2.selectedBuild] || BUILD_DEFS[0];
+        p2.ghost.visible = !p2.downed;
+        const existing = state.buildings.get(`${gx},${gz}`);
+        const stacking = existing && (existing.id === 'wood_wall' || existing.id === 'stone_wall') && existing.levels < 20 && existing.hp >= existing.maxHp;
+        const height = stacking ? existing.def.height : def.height;
+        const base = stacking ? existing.topY : def.id === 'floor' ? (p2.y >= 1.2 ? Math.max(0, p2.y - height) : 2.2) : 0;
+        p2.ghost.position.set(gx, base + height / 2, gz);
+        p2.ghost.scale.y = height / 2;
+        if (state.players[0]) state.players[0].ghost.visible = false;
+      }
+      coreCrystal.rotation.y += dt * 1.6;
+    },
+
+    shopState() {
+      return [state.gold, state.weaponLv, state.bowLv, state.speedLv, state.turretLv,
+        JSON.stringify(getAvatar(state.players[1]))].join('/');
+    },
+
+    syncResources(nodes) {
+      const seen = new Set();
+      for (const [type, x, z, hp, tilt] of nodes) {
+        const key = `${type},${x},${z}`;
+        seen.add(key);
+        let node = this.guestResMeshes.get(key);
+        if (!node) {
+          node = addResourceNode(type, x, z);
+          this.guestResMeshes.set(key, node);
+        }
+        node.hp = hp;
+        node.mesh.scale.setScalar(0.55 + Math.max(0.55, hp / node.maxHp) * 0.45);
+        node.mesh.rotation.z = tilt;
+      }
+      for (const [key, node] of this.guestResMeshes) {
+        if (seen.has(key)) continue;
+        worldGroup.remove(node.mesh);
+        this.guestResMeshes.delete(key);
+      }
+      state.resources = Array.from(this.guestResMeshes.values());
+    },
+
+    onGuestReceive(snap) {
+      if (snap?.t === 'fx') {
+        if (snap.effect === 'pickup') {
+          Sound.pickup();
+          showPickup(snap.x, snap.y, snap.z, snap.kind, snap.amount);
+        } else if (snap.effect === 'boom') showExplosion(snap.x, snap.z);
+        else if (snap.effect === 'buy') Sound.buy();
+        return;
+      }
+      if (!snap || snap.t !== 'snap') return;
+      const shopBefore = this.shopState();
+      this.hostPaused = snap.paused;
+      state.spawnQueue = snap.queue;
+      state.builtCount = snap.built;
+      state.day = snap.day; state.phase = snap.phase; state.phaseTimer = snap.timer; state.isBloodMoon = snap.blood;
+      state.wood = snap.wood; state.stone = snap.stone; state.gold = snap.gold; state.kills = snap.kills;
+      state.coreHp = snap.coreHp; state.coreMaxHp = snap.coreMaxHp;
+      if (state.weaponLv !== snap.wLv) setSwordColor(snap.wLv);
+      state.weaponLv = snap.wLv; state.bowLv = snap.bLv;
+      state.speedLv = snap.sLv; state.turretLv = snap.tLv;
+
+      if (state.phase === 'day') scene.background.copy(daySky);
+      else scene.background.copy(state.isBloodMoon ? bloodSky : nightSky);
+      scene.fog.color.copy(scene.background);
+
+      snap.ps.forEach((ps, idx) => {
+        const p = state.players[idx];
+        if (!p) return;
+        p.x = ps.x; p.y = ps.y; p.z = ps.z; p.facing = ps.f;
+        p.hp = ps.hp; p.maxHp = ps.maxHp; p.downed = ps.dn; p.reviveProgress = ps.rev;
+        const avatar = getAvatar(p);
+        const [color, hat, jetpack, owned] = ps.av;
+        if (avatar.avatarColorIdx !== color || avatar.equippedHat !== hat || avatar.equippedJetpack !== jetpack) {
+          Object.assign(avatar, { avatarColorIdx: color, equippedHat: hat, equippedJetpack: jetpack });
+          applyPlayerAvatar(p);
+        }
+        avatar.ownedAcc = owned;
+        p.char.root.position.set(p.x, p.y, p.z);
+        p.char.root.rotation.y = p.facing;
+        p.char.body.rotation.z = p.downed ? Math.PI / 2 : 0;
+        if (ps.mv && !p.downed) {
+          p.walkCycle += 0.35;
+          const sw = Math.sin(p.walkCycle) * 0.8;
+          p.char.leftLegPivot.rotation.x = sw; p.char.rightLegPivot.rotation.x = -sw;
+          p.char.leftArmPivot.rotation.x = -sw * 0.8; p.char.rightArmPivot.rotation.x = ps.sw ? -1.8 : sw * 0.8;
+        } else {
+          p.char.leftLegPivot.rotation.x = 0; p.char.rightLegPivot.rotation.x = 0;
+          p.char.rightArmPivot.rotation.x = ps.sw ? -1.8 : 0;
+        }
+      });
+
+      this.syncResources(snap.r);
+      const seenB = new Set();
+      snap.b.forEach(([id, gx, gz, lv, baseY, hp, maxHp]) => {
+        const key = `${gx},${gz}`;
+        seenB.add(key);
+        const cur = state.buildings.get(key);
+        if (!cur || cur.id !== id || cur.levels !== lv || cur.baseY !== baseY) {
+          if (cur) worldGroup.remove(cur.mesh);
+          const def = BUILD_DEFS.find(d => d.id === id) || BUILD_DEFS[0];
+          const rootM = createBuildingMesh(def);
+          rootM.position.set(gx, baseY, gz);
+          for (let l = 1; l < lv; l++) {
+            const up = createBuildingMesh(def);
+            up.position.y = def.height * l;
+            rootM.add(up);
+          }
+          worldGroup.add(rootM);
+          state.buildings.set(key, { id, def, gx, gz, levels: lv, baseY, topY: baseY + def.height * lv, hp, maxHp, mesh: rootM });
+        } else {
+          cur.hp = hp;
+          cur.maxHp = maxHp;
+        }
+      });
+      state.buildings.forEach((b, k) => {
+        if (!seenB.has(k)) { worldGroup.remove(b.mesh); state.buildings.delete(k); }
+      });
+
+      while (this.guestEnemyMeshes.size > snap.e.length) {
+        const lastKey = this.guestEnemyMeshes.size - 1;
+        worldGroup.remove(this.guestEnemyMeshes.get(lastKey).root);
+        this.guestEnemyMeshes.delete(lastKey);
+      }
+      snap.e.forEach(([, kind, x, y, z, rot, sc], idx) => {
+        let entry = this.guestEnemyMeshes.get(idx);
+        if (!entry || entry.kind !== kind) {
+          if (entry) worldGroup.remove(entry.root);
+          const c = createEnemyModel(kind);
+          worldGroup.add(c.root);
+          entry = { kind, root: c.root };
+          this.guestEnemyMeshes.set(idx, entry);
+        }
+        entry.root.position.set(x, y, z);
+        entry.root.rotation.y = rot;
+      });
+
+      while (this.guestDropMeshes.size > snap.d.length) {
+        const k = this.guestDropMeshes.size - 1;
+        worldGroup.remove(this.guestDropMeshes.get(k));
+        this.guestDropMeshes.delete(k);
+      }
+      snap.d.forEach(([, kind, x, y, z], idx) => {
+        let m = this.guestDropMeshes.get(idx);
+        if (!m || m.userData.kind !== kind) {
+          if (m) worldGroup.remove(m);
+          m = createDropMesh(kind);
+          m.userData.kind = kind;
+          worldGroup.add(m);
+          this.guestDropMeshes.set(idx, m);
+        }
+        m.position.set(x, y, z);
+        m.rotation.y += 0.15;
+      });
+
+      if (snap.over && !state.gameOver) {
+        document.getElementById('overlay-shop').classList.add('hidden');
+        document.getElementById('overlay-pause').classList.add('hidden');
+        triggerGameOver(snap.over);
+      }
+      if (this.shopState() !== shopBefore) refreshOpenShop();
+      updateHud();
+    }
+  };
+
+  lobby['btn-copy-invite'].addEventListener('click', () => Net.copyInvite());
+  lobby['btn-approve-guest'].addEventListener('click', () => Net.approve());
+  lobby['btn-decline-guest'].addEventListener('click', () => {
+    if (Net.waiting) Net.rejectGuest(Net.waiting, 'declined');
+  });
+  lobby['btn-cancel-room'].addEventListener('click', () => Net.backToLobby('部屋を作るか、招待を使って参加してね。'));
+  lobby['input-room-code'].addEventListener('keydown', event => {
+    if (event.key === 'Enter') document.getElementById('btn-join-room').click();
+  });
+  for (const id of ['btn-leave-room', 'btn-gameover-leave']) {
+    document.getElementById(id).addEventListener('click', () => Net.backToLobby('へやを出ました。'));
+  }
+  const invited = /^#room=([0-9a-f]{32})$/.exec(location.hash);
+  if (invited) {
+    selectTitleMode('mode-online');
+    lobby['room-invite'].value = invited[1];
+    Net.setStatus('招待が届いたよ。4桁の合言葉を入れて「参加」を押してね。');
+  }
+
+  // =========================================================
+  // 18. RESIZE & ANIMATION LOOP
+  // =========================================================
+  function handleResize() {
+    const container = document.getElementById('game-container');
+    const w = container.clientWidth || window.innerWidth;
+    const h = container.clientHeight || window.innerHeight;
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  }
+  window.addEventListener('resize', handleResize);
+
+  let lastTime = 0;
+  let hudAccum = 0;
+  let rafId = null;
+
+  function animate(now) {
+    rafId = requestAnimationFrame(animate);
+    const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
+    lastTime = now;
+
+    if (state.started) {
+      if (state.netRole === 'guest') {
+        if (!state.gameOver) {
+          Net.guestTick(dt);
+          updateParticles(dt);
+        }
+      } else {
+        if (!state.paused && !state.gameOver) updateGame(dt);
+        Net.hostTick(dt);
+      }
+      hudAccum += dt;
+      if (hudAccum >= 0.2) {
+        hudAccum = 0;
+        updateHud();
+      }
+    } else if (!state.started) {
+      // Orbit camera gently on title screen
+      const a = now * 0.00025;
+      camera.position.set(Math.sin(a) * 26, 18, Math.cos(a) * 26);
+      camera.lookAt(0, 1.5, 0);
+      coreCrystal.rotation.y += dt * 1.4;
+    }
+
+    renderer.render(scene, camera);
+    if (state.started) updateFloatingLabels();
+  }
+
+  window.onload = function() {
+    handleResize();
+    // Spawn preview world behind title screen
+    spawnResourceNodes(14, 10);
+    renderBuildSlots();
+    if (rafId) cancelAnimationFrame(rafId);
+    lastTime = performance.now();
+    rafId = requestAnimationFrame(animate);
+  };
+})();
+</script>
+</body>
+</html>
