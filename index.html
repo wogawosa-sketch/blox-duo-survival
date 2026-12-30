@@ -4,13 +4,14 @@
 <meta charset="UTF-8">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex, nofollow">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>BLOX DUO SURVIVAL - 二人で作るロブロックス風ゾンビ防衛</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>BLOX DUO SURVIVAL</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
-  [hidden] { display: none !important; }
   @import url('https://fonts.googleapis.com/css2?family=Inter:wght@600;800;900&family=M+PLUS+Rounded+1c:wght@700;900&display=swap');
+  [hidden] { display: none !important; }
 
   * {
     box-sizing: border-box;
@@ -661,6 +662,91 @@
     .slot-name { display: none; }
     .mode-grid, .controls-summary, .shop-grid { grid-template-columns: 1fr; }
   }
+
+  .compact-build-toggle { display: none; }
+  .fullscreen-title { margin: 0 0 10px; }
+  .fullscreen-hint { color: #dbeafe; margin: 4px 0 10px; font-size: 12px; }
+  .modal-box {
+    max-height: 100%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  #game-container:fullscreen { width: 100%; height: 100%; background: #1a2436; }
+  #game-container:-webkit-full-screen { width: 100%; height: 100%; background: #1a2436; }
+  @media (any-pointer: coarse), (max-width: 780px) {
+    #hud-bottom {
+      left: max(8px, env(safe-area-inset-left));
+      right: max(8px, env(safe-area-inset-right));
+      bottom: max(8px, env(safe-area-inset-bottom));
+    }
+    #hud-top {
+      left: max(8px, env(safe-area-inset-left));
+      right: max(8px, env(safe-area-inset-right));
+      top: max(8px, env(safe-area-inset-top));
+    }
+    #partner-wrap {
+      top: calc(max(8px, env(safe-area-inset-top)) + 40px);
+      left: max(8px, env(safe-area-inset-left));
+    }
+    .overlay {
+      padding: max(10px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
+        max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+    }
+    .hotbar-wrap {
+      position: relative;
+      width: min(154px, calc(100vw - 160px));
+      margin: 0;
+      padding: 4px 6px 6px;
+      background: rgba(15, 23, 42, 0.83);
+    }
+    .hotbar-wrap .self-status-row { gap: 4px; font-size: 10px; margin-bottom: 4px; }
+    .hotbar-wrap .p-swatch, .hotbar-wrap #p1-weapon { display: none; }
+    .hotbar-wrap .self-status-row .bar-track { min-width: 12px; }
+    .compact-build-toggle {
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+      width: 100%;
+      min-height: 34px;
+      padding: 3px 6px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .compact-build-toggle > span:first-child { overflow: hidden; text-overflow: ellipsis; }
+    .build-picker {
+      display: none;
+      position: absolute;
+      bottom: calc(100% + 6px);
+      left: 0;
+      width: min(340px, calc(100vw - 22px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+      max-height: min(58vh, 235px);
+      max-height: min(58dvh, 235px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+      padding: 7px;
+      border: 2px solid #607385;
+      border-radius: 12px;
+      background: #162338;
+      touch-action: pan-y;
+    }
+    .hotbar-wrap.build-open .build-picker { display: block; }
+    .build-picker .item-desc-bar { white-space: normal; }
+    .build-picker .build-slots {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      overflow: visible;
+    }
+    .build-picker .slot-btn { min-width: 0; min-height: 44px; padding: 3px; touch-action: pan-y; }
+    .build-picker .slot-name { display: inline; }
+    .build-picker .slot-icon { font-size: 16px; }
+  }
+  @media (max-width: 520px) {
+    #hud-top { flex-wrap: wrap; gap: 4px; }
+    #hud-top .resource-bar { order: 0; }
+    #hud-top .top-actions { order: 1; }
+    #hud-top .day-banner { order: 2; margin-top: 0; margin-left: auto; }
+  }
+
 </style>
 </head>
 <body>
@@ -716,7 +802,7 @@
 
   <!-- Bottom HUD (Ultra-clean kid-friendly Roblox layout) -->
   <div id="hud-bottom">
-    <div class="rbx-panel hotbar-wrap" style="margin-left:0;">
+    <div class="rbx-panel hotbar-wrap" id="build-hud">
       <div class="self-status-row">
         <span class="p-swatch" style="background:#2b9cff"></span>
         <span>HP <span id="p1-status" style="color:#fde047;"></span></span>
@@ -724,8 +810,14 @@
         <span id="p1-hp-text">100/100</span>
         <span id="p1-weapon" style="color:#93c5fd;">⚔️Lv1</span>
       </div>
-      <div class="item-desc-bar" id="item-desc-bar">🪵 木の壁：素早く囲える基本の壁</div>
-      <div class="build-slots" id="p1-slots"></div>
+      <button type="button" class="rbx-btn btn-slate compact-build-toggle" id="btn-build-picker"
+          aria-expanded="false" aria-controls="build-picker">
+        <span id="current-build">🪵 木の壁</span><span aria-hidden="true">▴</span>
+      </button>
+      <div class="build-picker" id="build-picker">
+        <div class="item-desc-bar" id="item-desc-bar">🪵 木の壁：素早く囲える基本の壁</div>
+        <div class="build-slots" id="p1-slots"></div>
+      </div>
     </div>
 
     <div id="action-cluster">
@@ -741,6 +833,9 @@
     <div class="rbx-panel modal-box">
       <h1 class="game-logo">BLOX DUO SURVIVAL</h1>
       <p class="game-sub">二人でブロック要塞を作って、毎日攻めてくるゾンビ＆モンスターを生き残れ！</p>
+
+      <button type="button" data-fullscreen class="rbx-btn btn-slate fullscreen-title">⛶ 全画面</button>
+      <p data-fullscreen-hint class="fullscreen-hint" role="status" hidden></p>
 
       <div class="mode-grid">
         <button class="mode-card selected" id="mode-ai">
@@ -813,6 +908,8 @@
       <h2 style="margin:0 0 10px; font-size:22px;">⚙️ メニュー</h2>
       <div style="display:flex; flex-direction:column; gap:8px;">
         <button id="btn-resume" class="rbx-btn btn-green" style="padding:12px; font-size:16px;">▶ ゲームにもどる</button>
+        <button type="button" data-fullscreen class="rbx-btn btn-slate">⛶ 全画面</button>
+        <p data-fullscreen-hint class="fullscreen-hint" role="status" hidden></p>
         <button id="btn-cam-mode" class="rbx-btn btn-blue" style="padding:10px; font-size:14px;">🎥 視点：見下ろし</button>
         <button id="btn-skip-day" class="rbx-btn btn-amber" style="padding:10px; font-size:14px;">🌙 すぐ夜にする</button>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -2094,6 +2191,8 @@
     if (code === 'Escape' || low === 'escape') {
       if (!document.getElementById('overlay-shop').classList.contains('hidden')) {
         closeShop();
+      } else if (document.getElementById('btn-build-picker').getAttribute('aria-expanded') === 'true') {
+        setBuildPicker(false);
       } else if (state.started && !state.gameOver) {
         togglePause();
       }
@@ -2161,6 +2260,7 @@
     canvas.focus();
     Sound.init();
     if (!state.started || state.paused || state.gameOver) return;
+    setBuildPicker(false);
     const rect = canvas.getBoundingClientRect();
     const isRightSide = (e.clientX - rect.left) > rect.width * 0.5 || e.button === 2;
 
@@ -3230,6 +3330,20 @@
     });
   }
 
+  const compactHud = window.matchMedia('(any-pointer: coarse), (max-width: 780px)');
+  const buildHud = document.getElementById('build-hud');
+  const buildToggle = document.getElementById('btn-build-picker');
+  function setBuildPicker(open) {
+    buildHud.classList.toggle('build-open', open);
+    buildToggle.setAttribute('aria-expanded', String(open));
+  }
+  buildToggle.addEventListener('click', () => {
+    if (state.started && !state.paused && !state.gameOver) {
+      setBuildPicker(buildToggle.getAttribute('aria-expanded') !== 'true');
+    }
+  });
+  compactHud.addEventListener?.('change', () => setBuildPicker(false));
+
   function selectBuildSlot(index) {
     const me = state.players[state.netRole === 'guest' ? 1 : 0];
     if (!me || !BUILD_DEFS[index]) return;
@@ -3245,6 +3359,8 @@
     wrap.innerHTML = '';
     const sel = me ? me.selectedBuild : 0;
     const selDef = BUILD_DEFS[sel] || BUILD_DEFS[0];
+    document.getElementById('current-build').textContent = `${selDef.icon} ${selDef.name}`;
+    document.getElementById('btn-build-picker').setAttribute('aria-label', `建築アイテムをえらぶ（${selDef.name}）`);
     const descEl = document.getElementById('item-desc-bar');
     if (descEl) {
       const c = [];
@@ -3265,7 +3381,11 @@
         <span class="slot-name">${def.name}</span>
         <span class="slot-cost">${costParts.join(' ')}</span>
       `;
-      btn.addEventListener('click', () => selectBuildSlot(bIdx));
+      btn.addEventListener('click', () => {
+        selectBuildSlot(bIdx);
+        setBuildPicker(false);
+        if (compactHud.matches) document.getElementById('btn-build-picker').focus({ preventScroll: true });
+      });
       wrap.appendChild(btn);
     });
   }
@@ -3534,6 +3654,7 @@
   function openShop() {
     if (!state.started || state.gameOver) return;
     state.paused = true;
+    setBuildPicker(false);
     clearMoveInput();
     renderShop();
     document.getElementById('overlay-shop').classList.remove('hidden');
@@ -3545,7 +3666,10 @@
 
   function togglePause() {
     state.paused = !state.paused;
-    if (state.paused) clearMoveInput();
+    if (state.paused) {
+      setBuildPicker(false);
+      clearMoveInput();
+    }
     document.getElementById('overlay-pause').classList.toggle('hidden', !state.paused);
   }
 
@@ -3553,6 +3677,7 @@
   // 17. RESET & START GAME
   // =========================================================
   function resetWorld() {
+    setBuildPicker(false);
     while (worldGroup.children.length > 0) {
       worldGroup.remove(worldGroup.children[0]);
     }
@@ -4277,6 +4402,43 @@
     renderer.setSize(w, h, false);
   }
   window.addEventListener('resize', handleResize);
+
+  const screenButtons = document.querySelectorAll('[data-fullscreen]');
+  const screenHints = document.querySelectorAll('[data-fullscreen-hint]');
+  const gameContainer = document.getElementById('game-container');
+  const standalone = window.matchMedia('(display-mode: standalone), (display-mode: fullscreen)').matches || navigator.standalone;
+  function isFullscreen() {
+    return Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  }
+  function updateFullscreenControls() {
+    for (const button of screenButtons) button.textContent = isFullscreen() ? '⛶ 全画面をもどす' : '⛶ 全画面';
+    for (const hint of screenHints) hint.hidden = true;
+    handleResize();
+  }
+  for (const button of screenButtons) {
+    button.hidden = Boolean(standalone);
+    button.addEventListener('click', async () => {
+      try {
+        if (isFullscreen()) {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (!exit) throw new Error('Fullscreen exit unavailable');
+          await exit.call(document);
+        } else {
+          const enter = gameContainer.requestFullscreen || gameContainer.webkitRequestFullscreen;
+          if (!enter) throw new Error('Fullscreen unavailable');
+          await enter.call(gameContainer);
+        }
+        updateFullscreenControls();
+      } catch (_) {
+        for (const hint of screenHints) {
+          hint.textContent = 'ブラウザーで開き直して試してね。iPhoneはSafariの共有から「ホーム画面に追加」して開けるよ。';
+          hint.hidden = false;
+        }
+      }
+    });
+  }
+  document.addEventListener('fullscreenchange', updateFullscreenControls);
+  document.addEventListener('webkitfullscreenchange', updateFullscreenControls);
 
   let lastTime = 0;
   let hudAccum = 0;
