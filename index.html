@@ -853,8 +853,13 @@
       </div>
 
       <div id="online-panel">
+        <div style="display:flex; gap:6px; justify-content:center; flex-wrap:wrap; margin-bottom:8px;">
+          <button id="btn-family-room" class="rbx-btn btn-green" type="button">🏠 家族のへやを開く (1P)</button>
+          <button id="btn-family-join" class="rbx-btn btn-green" type="button" hidden>🚪 家族のへやに入る (2P)</button>
+        </div>
+        <div id="one-time-room">
         <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap; align-items:center;">
-          <button id="btn-host-room" class="rbx-btn btn-blue" type="button" style="padding:9px 14px; font-size:13px;">🏠 へやを作る (1P)</button>
+          <button id="btn-host-room" class="rbx-btn btn-blue" type="button" style="padding:9px 14px; font-size:13px;">1回だけのへや (1P)</button>
           <div style="display:flex; gap:6px; align-items:center;">
             <input id="input-room-code" class="room-input" type="tel" maxlength="4" placeholder="1234" inputmode="numeric">
             <button id="btn-join-room" class="rbx-btn btn-green" type="button" style="padding:9px 14px; font-size:13px;">🚪 参加 (2P)</button>
@@ -862,12 +867,13 @@
         </div>
         <label for="room-invite">招待キー</label>
         <input id="room-invite" type="text" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:min(100%,325px); margin:6px auto; display:block; text-align:center;">
+        </div>
         <button id="btn-copy-invite" class="rbx-btn btn-blue" type="button" hidden>招待リンクをコピー</button>
         <button id="btn-approve-guest" class="rbx-btn btn-green" type="button" hidden>✅ この人と遊ぶ</button>
         <button id="btn-decline-guest" class="rbx-btn btn-slate" type="button" hidden>ことわる</button>
         <button id="btn-cancel-room" class="rbx-btn btn-slate" type="button" hidden>キャンセル</button>
         <div id="online-status" role="status" style="margin-top:8px; font-size:12px; color:#93c5fd; font-weight:800;">
-          1Pが部屋を作り、2Pに招待リンクと合言葉を渡してね。
+          家族のへやなら、一度渡したリンクでいつでも参加できるよ。
         </div>
       </div>
 
@@ -3839,9 +3845,29 @@
   // =========================================================
   const lobby = Object.fromEntries(
     ['online-status', 'room-invite', 'input-room-code', 'btn-host-room', 'btn-join-room',
+      'btn-family-room', 'btn-family-join', 'one-time-room',
       'btn-copy-invite', 'btn-approve-guest', 'btn-decline-guest', 'btn-cancel-room']
       .map(id => [id, document.getElementById(id)])
   );
+  const familyStorageKey = 'blox-duo-family-invite';
+  function familyKeyFromUrl() {
+    return /^#family=([0-9a-f]{64})$/.exec(location.hash)?.[1] || '';
+  }
+  function savedFamilyKey() {
+    try {
+      const value = localStorage.getItem(familyStorageKey);
+      return /^[0-9a-f]{64}$/.test(value || '') ? value : '';
+    } catch (_) {
+      return '';
+    }
+  }
+  function randomRoomKey(bytes) {
+    return Array.from(crypto.getRandomValues(new Uint8Array(bytes)), n => n.toString(16).padStart(2, '0')).join('');
+  }
+  function roomPeerId(key, family) {
+    return family ? 'bloxduo-family-' + key.slice(0, 32) : 'bloxduo-private-' + key;
+  }
+
   function setOnlineControls() {
     const online = state.netRole !== 'none';
     const guest = state.netRole === 'guest';
@@ -3858,6 +3884,7 @@
     conn: null,
     key: '',
     pin: '',
+    family: false,
     waiting: null,
     timeout: 0,
     inputAt: 0,
@@ -3871,6 +3898,7 @@
       this.peer = this.conn = this.waiting = null;
       clearTimeout(this.timeout);
       this.key = this.pin = '';
+      this.family = false;
       this.syncAccum = 0;
       state.netRole = 'none';
       state.netConnected = false;
@@ -3883,6 +3911,14 @@
     renderLobby() {
       const busy = !!this.peer;
       const hosting = !!this.key;
+      const familyInvite = familyKeyFromUrl();
+      const familyGuest = !!familyInvite && familyInvite !== savedFamilyKey();
+      lobby['btn-family-room'].hidden = familyGuest || this.family;
+      lobby['btn-family-room'].disabled = busy;
+      lobby['btn-family-join'].hidden = !familyGuest;
+      lobby['btn-family-join'].disabled = busy;
+      lobby['one-time-room'].hidden = !!familyInvite || this.family;
+      lobby['btn-copy-invite'].textContent = this.family ? '家族用リンクをコピー' : '招待リンクをコピー';
       lobby['btn-host-room'].disabled = busy;
       lobby['btn-join-room'].disabled = busy;
       lobby['room-invite'].readOnly = busy;
@@ -3947,7 +3983,7 @@
         peer.on('error', (error) => {
           if (this.peer !== peer || state.netConnected) return;
           this.fail(error.type === 'peer-unavailable'
-            ? '部屋が見つかりません。1Pが部屋を開いているか、招待キーを確認してね。'
+            ? '部屋が見つかりません。1Pが部屋を開いてから、もう一度参加してね。'
             : '通信に接続できません。インターネットを確認して、もう一度試してね。');
         });
         peer.on('disconnected', () => {
@@ -3958,16 +3994,27 @@
       }
     },
 
-    hostRoom() {
+    hostRoom(family = false) {
       if (this.peer) return;
-      const random = crypto.getRandomValues(new Uint8Array(16));
-      const key = Array.from(random, n => n.toString(16).padStart(2, '0')).join('');
-      const pin = String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
-      this.setStatus('へやを作成中…');
-      this.beginPeer('bloxduo-private-' + key, (peer) => {
+      let key = savedFamilyKey();
+      if (family && !key) {
+        try {
+          key = randomRoomKey(32);
+          localStorage.setItem(familyStorageKey, key);
+        } catch (_) {
+          this.setStatus('このブラウザーには家族用リンクを保存できません。通常のブラウザーで開いてね。');
+          return;
+        }
+      } else if (!family) {
+        key = randomRoomKey(16);
+      }
+      const pin = family ? '' : String(crypto.getRandomValues(new Uint32Array(1))[0] % 10000).padStart(4, '0');
+      this.family = family;
+      this.setStatus('へやを開いています…');
+      this.beginPeer(roomPeerId(key, family), (peer) => {
         this.key = key;
         this.pin = pin;
-        lobby['room-invite'].value = key;
+        if (!family) lobby['room-invite'].value = key;
         this.renderLobby();
         this.showHostInvite();
         peer.on('connection', conn => this.receiveJoin(peer, conn));
@@ -3975,18 +4022,23 @@
     },
 
     showHostInvite() {
-      this.setStatus('合言葉 ' + this.pin + '  ／  招待リンク（または招待キー）と合言葉を2Pに渡してね。');
+      this.setStatus(this.family
+        ? '家族のへやを開きました。初回は家族用リンクを渡してね。次からは同じリンクで入れるよ。'
+        : '合言葉 ' + this.pin + '  ／  招待リンク（または招待キー）と合言葉を2Pに渡してね。');
     },
 
     async copyInvite() {
       if (!this.key) return;
       const url = new URL(location.href);
-      url.hash = 'room=' + this.key;
+      url.hash = (this.family ? 'family=' : 'room=') + this.key;
+      const message = this.family
+        ? '家族用リンクをコピーしました。遊ぶ相手にだけ渡して、ブックマークしてもらってね。'
+        : '招待リンクをコピーしました。合言葉は ' + this.pin + ' です。';
       try {
         await navigator.clipboard.writeText(url.href);
-        this.setStatus('招待リンクをコピーしました。合言葉は ' + this.pin + ' です。');
+        if (!this.waiting) this.setStatus(message);
       } catch (_) {
-        window.prompt('招待リンクをコピーしてね。合言葉は ' + this.pin + ' です。', url.href);
+        window.prompt(this.family ? '家族用リンクをコピーしてね。' : '招待リンクをコピーしてね。合言葉は ' + this.pin + ' です。', url.href);
       }
     },
 
@@ -4009,8 +4061,9 @@
           return;
         }
         if (this.waiting) return;
-        if (msg?.t !== 'join' || msg.pin !== this.pin) {
-          this.rejectGuest(conn, 'pin');
+        const validInvite = this.family ? msg?.secret === this.key.slice(32) : msg?.pin === this.pin;
+        if (msg?.t !== 'join' || !validInvite) {
+          this.rejectGuest(conn, this.family ? 'invite' : 'pin');
           return;
         }
         this.waiting = conn;
@@ -4023,7 +4076,11 @@
 
     hostConnectionEnded(conn) {
       if (this.conn !== conn) return;
-      if (state.started) this.backToLobby('2Pとの接続が切れました。もう一度遊ぶときは、新しい部屋を作ってね。');
+      if (state.started) {
+        this.backToLobby(this.family
+          ? '2Pとの接続が切れました。家族のへやを開き直せば同じリンクで遊べます。'
+          : '2Pとの接続が切れました。もう一度遊ぶときは、新しい部屋を作ってね。');
+      }
       else this.rejectGuest(conn);
     },
 
@@ -4048,17 +4105,21 @@
       this.hostTick(0.06);
     },
 
-    joinRoom(codeRaw) {
+    joinRoom(codeRaw, family = false) {
       if (this.peer) return;
-      const key = lobby['room-invite'].value.trim().toLowerCase();
+      const key = family ? familyKeyFromUrl() : lobby['room-invite'].value.trim().toLowerCase();
       const pin = codeRaw.trim().replace(/[０-９]/g, digit => String(digit.charCodeAt(0) - 0xff10));
-      if (!/^[0-9a-f]{32}$/.test(key) || !/^[0-9]{4}$/.test(pin)) {
+      if (!family && (!/^[0-9a-f]{32}$/.test(key) || !/^[0-9]{4}$/.test(pin))) {
         this.setStatus('招待リンクを開くか招待キーを貼り付け、4桁の合言葉を入れてね。');
+        return;
+      }
+      if (family && !key) {
+        this.setStatus('家族用リンクを開き直してね。');
         return;
       }
       this.setStatus('へやに接続中…');
       this.beginPeer(null, (peer) => {
-        const conn = peer.connect('bloxduo-private-' + key, { reliable: true });
+        const conn = peer.connect(roomPeerId(key, family), { reliable: true });
         this.conn = conn;
         this.timeout = setTimeout(() => {
           if (this.conn === conn) this.fail('接続できませんでした。1Pの承認と通信を確認してね。');
@@ -4066,7 +4127,7 @@
         conn.on('open', () => {
           if (this.conn !== conn) return;
           this.setStatus('1Pが参加を許可するまで待ってね。');
-          this.send({ t: 'join', pin });
+          this.send(family ? { t: 'join', secret: key.slice(32) } : { t: 'join', pin });
         });
         conn.on('data', msg => {
           if (this.conn !== conn) return;
@@ -4076,6 +4137,7 @@
           } else if (msg?.t === 'rejected') {
             const messages = {
               pin: '合言葉がちがいます。4桁をもう一度確認してね。',
+              invite: '家族用リンクが一致しません。1Pに確認してね。',
               full: 'この部屋は満員です。',
               declined: '1Pが参加を取り消しました。'
             };
@@ -4083,7 +4145,9 @@
           } else if (state.netConnected) this.onGuestReceive(msg);
         });
         const lost = () => {
-          if (this.conn === conn) this.fail('1Pとの接続が切れました。新しい招待で入り直してね。');
+          if (this.conn === conn) this.fail(family
+            ? '1Pとの接続が切れました。1Pがへやを開いたら「家族のへやに入る」を押してね。'
+            : '1Pとの接続が切れました。新しい招待で入り直してね。');
         };
         conn.on('close', lost);
         conn.on('error', lost);
@@ -4371,6 +4435,8 @@
     }
   };
 
+  lobby['btn-family-room'].addEventListener('click', () => { Sound.init(); Net.hostRoom(true); });
+  lobby['btn-family-join'].addEventListener('click', () => { Sound.init(); Net.joinRoom('', true); });
   lobby['btn-copy-invite'].addEventListener('click', () => Net.copyInvite());
   lobby['btn-approve-guest'].addEventListener('click', () => Net.approve());
   lobby['btn-decline-guest'].addEventListener('click', () => {
@@ -4384,10 +4450,19 @@
     document.getElementById(id).addEventListener('click', () => Net.backToLobby('へやを出ました。'));
   }
   const invited = /^#room=([0-9a-f]{32})$/.exec(location.hash);
-  if (invited) {
+  Net.renderLobby();
+  if (familyKeyFromUrl()) {
+    selectTitleMode('mode-online');
+    Net.setStatus(familyKeyFromUrl() === savedFamilyKey()
+      ? '「家族のへやを開く」で2Pを待ってね。'
+      : '1Pがへやを開いたら「家族のへやに入る」を押してね。');
+  } else if (invited) {
     selectTitleMode('mode-online');
     lobby['room-invite'].value = invited[1];
     Net.setStatus('招待が届いたよ。4桁の合言葉を入れて「参加」を押してね。');
+  } else if (savedFamilyKey()) {
+    selectTitleMode('mode-online');
+    Net.setStatus('「家族のへやを開く」で2Pを待ってね。');
   }
 
   // =========================================================
